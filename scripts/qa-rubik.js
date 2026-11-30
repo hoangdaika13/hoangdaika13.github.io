@@ -446,7 +446,11 @@ async function checkSession(page, mobile) {
     await page.locator("[data-rb-session-skip]").click();
     results.push("skipped");
     await expectSession(page, results);
-    assert.deepEqual((await progress(page)).reviews[id], before, "skipping must not schedule a grade");
+    const after = (await progress(page)).reviews[id];
+    assert.ok(after.lastSkipped >= (before?.lastSkipped ?? 0) && after.lastSkipped > 0, "record the skip for the review queue");
+    for (const field of ["correct", "wrong", "streak", "due"]) {
+      assert.equal(after[field] ?? 0, before?.[field] ?? 0, "skipping must not change " + field);
+    }
   }
   const summary = page.locator("[data-rb-session-summary]");
   await summary.waitFor();
