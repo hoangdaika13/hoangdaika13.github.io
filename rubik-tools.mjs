@@ -1,27 +1,57 @@
+import { CFOP_STAGES, cfopWeeklySolves, completeSplitMarks, recentCfopComparison, splitDurations } from "./rubik-timing.mjs?v=1";
 import * as engine from "./rubik-engine.mjs?v=6";
-import { mountTrainer } from "./rubik-trainer.mjs?v=5";
-import { averageOf, formatTime, inspectionPenalty, mergeRecords, solveScore, validRecord } from "./rubik-progress.mjs?v=4";
-import { cubeSize, defaultScramble, mountPlayer, whiteBottomSticker } from "./rubik-player.mjs?v=6";
+import { mountTrainer } from "./rubik-trainer.mjs?v=6";
+import { averageOf, formatTime, inspectionPenalty, mergeRecords, saveSolveDrill, solveScore, validRecord } from "./rubik-progress.mjs?v=5";
+import { cubeSize, defaultScramble, diagram, mountPlayer, whiteBottomSticker } from "./rubik-player.mjs?v=7";
+
+import { orientSolverState, solutionCheckpoints, solutionSegment } from "./rubik-solve-guide.mjs?v=1";
 
 const scramblePuzzles = new Set(["pyraminx", "megaminx", "skewb", "square1", "square-1", "clock"]);
 const paintFaces = { U: "Trên", R: "Phải", F: "Trước", D: "Dưới", L: "Trái", B: "Sau" };
 const colorNames = { U: "Vàng", R: "Đỏ", F: "Xanh dương", D: "Trắng", L: "Cam", B: "Xanh lá" };
 const paintOrder = ["F", "R", "B", "L", "U", "D"];
 
+const standardHold = '<p class="rb-paint-orientation"><span><b>D</b> Trắng dưới</span><span><b>U</b> Vàng trên</span><span><b>F</b> Xanh dương trước</span></p>';
+
+function openSolveDrill(container, context, id) {
+  const drill = context.value.solveDrills?.find((entry) => entry.id === id);
+  const back = context.link("/rubik/giai-khoi", "Giải khối khác");
+  if (!drill) {
+    container.innerHTML = '<div class="rb-panel rb-stack"><p>Chưa tìm thấy đoạn luyện này trong tiến trình của bạn.</p><div class="rb-controls">' + back + '</div></div>';
+    return;
+  }
+  container.innerHTML = '<div class="rb-panel rb-stack rb-solve-drill"><div class="rb-tool-heading"><h3>Đoạn luyện 3D</h3>' + back + '</div>' +
+    standardHold + '<code class="rb-notation">' + context.esc(drill.algorithm) + '</code>' +
+    '<p class="rb-note">Khối bắt đầu ở trạng thái trước đoạn đã lưu. Dùng các nút xoay hoặc chọn Xoay lớp để luyện.</p><div data-rb-solve-drill-player></div></div>';
+  const dispose = mountPlayer(container.querySelector("[data-rb-solve-drill-player]"), {
+    puzzle: "3x3x3", facelets: drill.facelets, goalAlgorithm: drill.algorithm, free: true, guided: true, whiteBottom: true,
+    labels: context.value.labels, twoD: context.value.twoD, angle: drill.camera && [drill.camera.pitch, drill.camera.yaw],
+    onGoal: () => context.say("Đã hoàn thành đoạn luyện đã lưu.")
+  });
+  context.cleanups.push(dispose);
+}
+
 function solver(container, context) {
   const { esc, link, signal } = context;
+  const drillId = context.params?.get("drill");
+  if (drillId) {
+    openSolveDrill(container, context, drillId);
+    return;
+  }
   let palette = "U";
   const tiles = [...engine.solvedFaces(3)].map((color, i) => i % 9 === 4 ? color : "");
   let pending;
   let rendered;
-  const resultHelp = '<div class="rb-solve-empty"><strong>Chuẩn bị khối để giải</strong>' +
-    '<p>Tô màu sáu mặt hoặc nhập chuỗi xáo để xem lời giải trên mô hình tương tác.</p>' +
+  let scan;
+  const emptyResult = '<h3>Lời giải từng nước</h3><div class="rb-solve-empty"><strong>Chuẩn bị khối để giải</strong>' +
+    '<p>Quét bằng camera, tô màu sáu mặt hoặc nhập chuỗi xáo để xem lời giải trên mô hình 3D.</p>' +
     link("/rubik/hoc/notation", "Học cách đọc ký hiệu") + '</div>';
-  const emptyResult = '<h3>Lời giải từng nước</h3>' + resultHelp;
-  container.innerHTML = '<div class="rb-study rb-tool-solver"><form class="rb-panel rb-stack rb-solve-input"><div class="rb-tool-heading">' +
+  container.innerHTML = '<div class="rb-solver-scanner" data-rb-scan-host hidden></div>' +
+    '<div class="rb-study rb-tool-solver"><form class="rb-panel rb-stack rb-solve-input"><div class="rb-tool-heading">' +
     '<h3>Nhập khối 3×3</h3><label class="rb-field">Cách nhập<select data-which>' +
     '<option value="color">Tô màu sáu mặt</option><option value="scramble">Dán chuỗi xáo</option></select></label></div>' +
-    '<div class="rb-stack rb-paint-workspace" data-paint><p class="rb-paint-orientation"><span><b>D</b> Trắng dưới</span><span><b>U</b> Vàng trên</span><span><b>F</b> Xanh dương trước</span></p>' +
+    '<div class="rb-controls"><button class="rb-btn" type="button" data-rb-open-scan aria-expanded="false">Quét bằng camera</button></div>' +
+    '<div class="rb-stack rb-paint-workspace" data-paint>' + standardHold +
     '<details class="rb-paint-directions"><summary>Cách cầm khối khi tô</summary><p>Nhìn trực diện vào từng mặt. Giữ vàng ở trên khi chuyển qua bốn mặt bên. ' +
     'Khi nhìn mặt trên U, đặt cạnh giáp mặt F ở dưới sơ đồ. Khi nhìn mặt dưới D, đặt cạnh giáp mặt F ở trên sơ đồ. Các ô tâm đã có màu cố định.</p></details>' +
     '<div><h4>Chọn màu rồi chạm vào ô</h4><div class="rb-palette" role="group" aria-label="Chọn màu tô">' + [...engine.FACE_ORDER].map((face) =>
@@ -30,7 +60,7 @@ function solver(container, context) {
     ).join("") + '</div></div><div class="rb-paint-meter" data-paint-meter><progress max="48" value="0" aria-label="Số ô đã tô"></progress><span data-paint-count>0/48 ô đã tô</span></div>' +
     '<div class="rb-paint-grid">' + paintOrder.map((face) => {
       const ix = engine.FACE_ORDER.indexOf(face) * 9;
-      return '<fieldset><legend>' + paintFaces[face] + ' (' + face + ')</legend><div>' + Array.from({ length: 9 }, (_, j) =>
+      return '<fieldset data-rb-paint-face="' + face + '"><legend>' + paintFaces[face] + ' (' + face + ')</legend><div>' + Array.from({ length: 9 }, (_, j) =>
         '<button type="button" data-tile="' + (ix + j) + '"' + (j === 4 ? ' disabled data-color="' + whiteBottomSticker(face) + '"' : "") +
         ' aria-label="' + paintFaces[face] + ', ô ' + (j + 1) + (j === 4 ? ": " + colorNames[face] : ": chưa tô") + '">' +
         (j === 4 ? face : "·") + '</button>'
@@ -50,6 +80,9 @@ function solver(container, context) {
   const submit = get("[type=submit]");
   const input = get("textarea");
   const which = get("[data-which]");
+  const scanHost = get("[data-rb-scan-host]");
+  const workspace = get(".rb-tool-solver");
+  const scanLaunch = get("[data-rb-open-scan]");
   const meter = get("[data-paint-meter]");
   const paintedCount = get("[data-paint-count]");
   const paintProgress = meter.querySelector("progress");
@@ -72,32 +105,279 @@ function solver(container, context) {
       button.setAttribute("aria-label", paintFaces[engine.FACE_ORDER[Math.floor(i / 9)]] + ", ô " + (1 + i % 9) + ": " + (colorNames[tile] || "chưa tô"));
     }
   }
+
+  function clearValidation() {
+    for (const field of form.querySelectorAll("[data-rb-paint-face][data-invalid]")) field.removeAttribute("data-invalid");
+  }
+
+  function showIssue(issue) {
+    const position = /tại ([URFDLB]{2,3})\./.exec(issue)?.[1];
+    const color = /^Màu ([URFDLB]) có/.exec(issue)?.[1];
+    if (which.value === "color") {
+      const related = position ? [...position] : color
+        ? [...engine.FACE_ORDER].filter((face, index) => tiles.slice(index * 9, index * 9 + 9).includes(color)) : [];
+      for (const face of related) get('[data-rb-paint-face="' + face + '"]').setAttribute("data-invalid", "");
+    }
+    setNote(color ? issue.replace("Màu " + color, "Màu " + colorNames[color].toLowerCase()) : issue, "error");
+  }
+
   function setBusy(busy) {
     submit.disabled = busy;
     cancel.hidden = !busy;
     form.setAttribute("aria-busy", String(busy));
   }
+
   function stop() {
     pending?.abort();
     pending = undefined;
     setBusy(false);
   }
+
   function clearResult() {
     rendered?.();
     rendered = undefined;
     delete result.dataset.solved;
     result.innerHTML = emptyResult;
   }
+
   function changed() {
     stop();
     clearResult();
+    clearValidation();
     setNote("");
+  }
+
+  function inputMode(mode) {
+    which.value = mode;
+    get("[data-paint]").hidden = mode !== "color";
+    get("[data-scramble-form]").hidden = mode !== "scramble";
+  }
+
+  function installState(facelets, message) {
+    changed();
+    inputMode("color");
+    for (const index of tiles.keys()) tiles[index] = facelets[index];
+    repaint();
+    setNote(message, "success");
+  }
+
+  function closeScan(refocus = true) {
+    if (!scan) return;
+    const active = scan;
+    scan = undefined;
+    active.controller.abort();
+    active.dispose?.();
+    scanHost.hidden = true;
+    scanHost.replaceChildren();
+    workspace.hidden = false;
+    scanLaunch.setAttribute("aria-expanded", "false");
+    if (refocus) (active.opener.isConnected ? active.opener : scanLaunch).focus();
+  }
+
+  async function openScan(opener, initial = tiles, angle) {
+    closeScan(false);
+    const active = { opener, controller: new AbortController() };
+    scan = active;
+    stop();
+    rendered?.pause?.();
+    workspace.hidden = true;
+    scanHost.hidden = false;
+    scanHost.innerHTML = '<p class="rb-note" role="status">Đang mở công cụ quét…</p>';
+    scanLaunch.setAttribute("aria-expanded", "true");
+    try {
+      const { mountRubikScan } = await import("./rubik-scan.mjs?v=1");
+      if (scan !== active || signal.aborted) return;
+      scanHost.replaceChildren();
+      active.dispose = mountRubikScan(scanHost, {
+        initial, signal: active.controller.signal,
+        onConfirm(facelets) {
+          if (scan !== active) return;
+          closeScan(false);
+          installState(facelets, "Đã xác nhận sáu mặt.");
+          solve(facelets, { angle, focusGuide: true });
+        },
+        onClose: () => closeScan()
+      });
+    } catch {
+      if (scan === active && !signal.aborted) {
+        closeScan();
+        setNote("Chưa mở được công cụ quét. Bạn vẫn có thể tô màu thủ công.", "error");
+      }
+    }
+  }
+
+  function bindSolution(facelets, solution, moves, angle, focusGuide) {
+    result.dataset.solved = "";
+    result.innerHTML = '<div class="rb-tool-heading"><h3>Lời giải từng nước</h3><span class="rb-tool-label">' + moves.length + ' nước xoay</span></div>' +
+      (moves.length ? '<div class="rb-solve-hold rb-stack rb-solved-viz">' +
+        standardHold + '<div class="rb-controls"><button type="button" data-rb-hold-confirm>Đúng hướng, bắt đầu</button></div>' +
+        '<p class="rb-note" data-rb-hold-note>Giữ các mặt tâm đúng vị trí. Xoay góc nhìn trên màn hình để so từng mặt với khối đang cầm.</p></div>' : "") +
+      '<div data-rb-solver-player></div><div data-rb-saved-drill role="status" hidden></div>' +
+      '<details class="rb-solve-reconcile rb-stack" data-rb-reconcile><summary>Đối chiếu khối đang cầm</summary>' +
+      '<p class="rb-note" data-rb-reconcile-position></p><div data-rb-reconcile-preview></div>' +
+      '<div class="rb-controls"><button type="button" data-rb-reconcile-colors>Sửa màu từ trạng thái này</button>' +
+      '<button type="button" data-rb-reconcile-scan>Quét lại sáu mặt</button></div>' +
+      '<form class="rb-stack" data-rb-reconcile-form><label class="rb-field">Nước đã xoay trên khối thật' +
+      '<input name="correction" maxlength="600" autocapitalize="off" spellcheck="false" placeholder="Ví dụ R U\'"></label>' +
+      '<p class="rb-note">Nhập các nước đã thực hiện kể từ trạng thái được hiển thị ở trên. Nếu không nhớ, hãy sửa màu hoặc quét lại.</p>' +
+      '<div class="rb-controls"><button type="submit" data-rb-reconcile-solve>Tính tiếp từ nước đã xoay</button></div>' +
+      '<p class="rb-solve-status" role="status" data-rb-reconcile-feedback></p></form></details>' +
+      (moves.length ? '<code class="rb-notation">' + esc(solution) + '</code><div class="rb-controls"><button type="button" class="rb-btn" data-copy>Sao chép lời giải</button></div>' : "") +
+      '<div class="rb-controls">' + link("/rubik/hoc/notation", "Học cách đọc ký hiệu") + '</div>';
+    const compare = get("[data-rb-reconcile]");
+    const positionNote = get("[data-rb-reconcile-position]");
+    const preview = get("[data-rb-reconcile-preview]");
+    const saved = get("[data-rb-saved-drill]");
+    let savedId;
+    function saveLoop(range) {
+      if (!range) {
+        if (!savedId) return false;
+        context.value.solveDrills = context.value.solveDrills.filter((drill) => drill.id !== savedId);
+        context.store.save();
+        savedId = undefined;
+        saved.hidden = true;
+        saved.replaceChildren();
+        return true;
+      }
+      const { first, last } = range;
+      const segment = solutionSegment(facelets, moves, first, last, rendered?.getPosition?.().angle);
+      if (!segment || signal.aborted) return false;
+      const existing = context.value.solveDrills?.find((drill) => drill.facelets === segment.facelets && drill.algorithm === segment.algorithm);
+      const id = existing?.id || globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      const drill = saveSolveDrill(context.value, { ...segment, id, time: Date.now() });
+      saved.hidden = false;
+      if (!drill) {
+        saved.textContent = "Chưa lưu được đoạn luyện này.";
+        return false;
+      }
+      savedId = drill.id;
+      context.store.save();
+      saved.innerHTML = '<div class="rb-controls"><span>Đã lưu nước ' + first + '–' + last + ' thành bài luyện.</span>' +
+        link("/rubik/giai-khoi?drill=" + encodeURIComponent(drill.id), "Mở đoạn luyện") + '</div>';
+      return true;
+    }
+
+    function syncComparison(position = rendered?.getPosition?.()) {
+      if (!compare.open || !position) return;
+      positionNote.textContent = "Mô hình sau " + position.index + "/" + moves.length + " nước. Kiểm tra khối thật theo hướng trắng dưới, vàng trên, xanh dương trước.";
+      preview.innerHTML = diagram(position.facelets, 3, { whiteBottom: true, labels: context.value.labels, description: "Trạng thái dự kiến tại nước " + position.index });
+    }
+
+    rendered = mountPlayer(get("[data-rb-solver-player]"), {
+      puzzle: "3x3x3", facelets, algorithm: solution, labels: context.value.labels, twoD: context.value.twoD, whiteBottom: true,
+      angle, walkPhysical: true, onSaveLoop: saveLoop,
+      onPosition: syncComparison
+    });
+    get("[data-rb-hold-confirm]")?.addEventListener("click", (event) => {
+      event.currentTarget.disabled = true;
+      event.currentTarget.textContent = "Đã xác nhận hướng cầm";
+      get("[data-rb-hold-note]").textContent = "Làm từng nước theo chỉ dẫn rồi bấm Tiến một nước. Bấm Phát để xem mô phỏng chạy chậm.";
+      get('[data-rb-solver-player] [data-player="next"]')?.focus();
+    }, { signal });
+    get("[data-copy]")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(solution);
+        context.say("Đã sao chép lời giải.");
+      } catch {
+        context.say("Bạn có thể chọn và sao chép chuỗi nước đi.");
+      }
+    }, { signal });
+
+    const checkpoints = solutionCheckpoints(facelets, moves);
+    if (checkpoints.some(({ index }) => index !== moves.length)) {
+      const panel = document.createElement("details");
+      panel.className = "rb-solve-checkpoints";
+      panel.innerHTML = '<summary>Mốc do mô phỏng xác nhận</summary><div class="rb-controls">' +
+        checkpoints.map(({ index, label }) => '<button type="button" data-rb-solve-step="' + index + '">' + esc(label) + ' · ' +
+          (index ? "nước " + index : "trạng thái đầu") + '</button>').join("") + '</div>';
+      panel.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-rb-solve-step]");
+        if (button) rendered?.seek?.(Number(button.dataset.rbSolveStep));
+      }, { signal });
+      compare.before(panel);
+    }
+
+    compare.addEventListener("toggle", () => {
+      if (!compare.open) return;
+      rendered?.pause?.();
+      syncComparison();
+    }, { signal });
+    get("[data-rb-reconcile-colors]").addEventListener("click", () => {
+      rendered?.pause?.();
+      const state = rendered?.getPosition?.().facelets;
+      if (!state) return;
+      installState(state, "Đã chép trạng thái trên màn hình. Hãy sửa các ô khác với khối đang cầm, rồi tìm lời giải.");
+      get("[data-palette]").focus();
+    }, { signal });
+    get("[data-rb-reconcile-scan]").addEventListener("click", (event) => {
+      rendered?.pause?.();
+      const position = rendered?.getPosition?.();
+      openScan(event.currentTarget, position?.facelets || facelets, position?.angle);
+    }, { signal });
+    get("[data-rb-reconcile-form]").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const correction = event.currentTarget.elements.correction;
+      const feedback = get("[data-rb-reconcile-feedback]");
+      const position = rendered?.getPosition?.();
+      rendered?.pause?.();
+      if (!position || !correction.value.trim()) {
+        feedback.textContent = "Nhập ít nhất một nước đã xoay trên khối thật.";
+        correction.focus();
+        return;
+      }
+      try {
+        const update = engine.parseMoves(correction.value, 3);
+        if (!update.length) throw new Error("Hãy nhập ít nhất một ký hiệu xoay.");
+        const next = engine.applyMoves(position.facelets, update, 3);
+        solve(next, { angle: position.angle, corrected: true, focusGuide: true });
+      } catch (error) {
+        feedback.textContent = error.message || "Chuỗi xoay chưa hợp lệ.";
+        feedback.dataset.tone = "error";
+        correction.focus();
+      }
+    }, { signal });
+    if (focusGuide) (get("[data-rb-hold-confirm]") || compare.querySelector("summary")).focus();
+  }
+
+  async function solve(raw, { angle, corrected = false, focusGuide = false } = {}) {
+    if (pending || signal.aborted) return;
+    clearResult();
+    clearValidation();
+    const validity = engine.validateFacelets(raw);
+    if (!validity.ok) {
+      showIssue(validity.error || "Khối không hợp lệ. Hãy kiểm tra màu và hướng cầm.");
+      return;
+    }
+    const facelets = orientSolverState(raw);
+    if (!facelets) {
+      showIssue("Chưa đưa được các tâm về hướng trắng dưới, vàng trên, xanh dương trước. Hãy kiểm tra lại cách nhập.");
+      return;
+    }
+    if (corrected) installState(facelets, "Đã cập nhật khối theo các nước vừa nhập.");
+    const request = new AbortController();
+    pending = request;
+    setBusy(true);
+    setNote("Đang tính lời giải…");
+    try {
+      const solution = await engine.solve3x3(facelets, { signal: request.signal });
+      if (pending !== request || signal.aborted) return;
+      const moves = engine.parseMoves(solution, 3);
+      if (!engine.isSolved(engine.applyMoves(facelets, moves, 3), 3)) throw new Error("Không thể xác nhận kết quả.");
+      setNote(moves.length ? "Đã kiểm tra lời giải trên trạng thái vừa nhập." : "Khối của bạn đã được giải.", "success");
+      bindSolution(facelets, solution, moves, angle, focusGuide);
+    } catch (error) {
+      if (!request.signal.aborted && !signal.aborted) setNote(error.message || "Chưa tìm được lời giải. Hãy thử lại.", "error");
+    } finally {
+      if (pending === request) stop();
+    }
   }
 
   form.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.hasAttribute("data-palette")) {
+    if (button === scanLaunch) {
+      openScan(button, which.value === "color" ? [...tiles] : undefined);
+    } else if (button.hasAttribute("data-palette")) {
       palette = button.dataset.palette;
       for (const tile of form.querySelectorAll("[data-palette]")) tile.setAttribute("aria-pressed", String(tile === button));
     } else if (button.hasAttribute("data-tile")) {
@@ -119,84 +399,56 @@ function solver(container, context) {
     }
   }, { signal });
   which.addEventListener("change", () => {
-    get("[data-paint]").hidden = which.value !== "color";
-    get("[data-scramble-form]").hidden = which.value !== "scramble";
+    closeScan(false);
+    inputMode(which.value);
     changed();
   }, { signal });
   input.addEventListener("input", changed, { signal });
 
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (pending) return;
-    clearResult();
-    let facelets;
-    try {
-      if (which.value === "color") {
-        const blank = tiles.findIndex((color) => !color);
-        if (blank >= 0) {
-          setNote("Còn ô chưa tô ở mặt " + paintFaces[engine.FACE_ORDER[Math.floor(blank / 9)]].toLowerCase() + ".", "error");
-          get('[data-tile="' + blank + '"]').focus();
-          return;
-        }
-        facelets = tiles.join("");
-      } else {
-        if (!input.value.trim()) {
-          setNote("Hãy nhập chuỗi xáo để bắt đầu.", "error");
-          input.focus();
-          return;
-        }
-        facelets = engine.applyMoves(engine.solvedFaces(3), input.value, 3);
-      }
-      const validity = engine.validateFacelets(facelets);
-      if (!validity.ok) {
-        setNote(validity.error || "Khối không hợp lệ. Hãy kiểm tra cách tô và hướng cầm.", "error");
+    if (which.value === "color") {
+      const blank = tiles.findIndex((color) => !color);
+      if (blank < 0) {
+        solve(tiles.join(""));
         return;
       }
-    } catch (error) {
-      setNote(error.message || "Chuỗi xáo chưa hợp lệ.", "error");
+      setNote("Còn ô chưa tô ở mặt " + paintFaces[engine.FACE_ORDER[Math.floor(blank / 9)]].toLowerCase() + ".", "error");
+      get('[data-tile="' + blank + '"]').focus();
       return;
     }
-    const request = new AbortController();
-    pending = request;
-    setBusy(true);
-    setNote("Đang tính lời giải…");
+    if (!input.value.trim()) {
+      setNote("Hãy nhập chuỗi xáo để bắt đầu.", "error");
+      input.focus();
+      return;
+    }
     try {
-      const solution = await engine.solve3x3(facelets, { signal: request.signal });
-      if (pending !== request || signal.aborted) return;
-      const moves = engine.parseMoves(solution, 3);
-      if (engine.applyMoves(facelets, solution, 3) !== engine.solvedFaces(3)) throw new Error("Không thể xác nhận kết quả.");
-      setNote(moves.length ? "Đã kiểm tra lời giải trên trạng thái vừa nhập." : "Khối của bạn đã được giải.", "success");
-      result.dataset.solved = "";
-      result.innerHTML = '<div class="rb-tool-heading"><h3>Lời giải từng nước</h3><span class="rb-tool-label">' + moves.length + ' nước xoay</span></div>' +
-        '<div data-rb-solver-player></div>' +
-        (moves.length ? '<code class="rb-notation">' + esc(solution) + '</code><div class="rb-controls"><button type="button" class="rb-btn" data-copy>Sao chép lời giải</button></div>' : "") +
-        '<div class="rb-controls">' + link("/rubik/hoc/notation", "Học cách đọc ký hiệu") + '</div>';
-      result.querySelector("[data-copy]")?.addEventListener("click", () => navigator.clipboard.writeText(solution).then(
-        () => context.say("Đã sao chép lời giải."), () => context.say("Bạn có thể chọn và sao chép chuỗi nước đi.")
-      ), { signal });
-      rendered = mountPlayer(get("[data-rb-solver-player]"), {
-        puzzle: "3x3x3", facelets, algorithm: solution, labels: context.value.labels, twoD: context.value.twoD, whiteBottom: true
-      });
+      solve(engine.applyMoves(engine.solvedFaces(3), input.value, 3));
     } catch (error) {
-      if (!request.signal.aborted && !signal.aborted) setNote(error.message || "Chưa tìm được lời giải. Hãy thử lại.", "error");
-    } finally {
-      if (pending === request) stop();
+      setNote(error.message || "Chuỗi xáo chưa hợp lệ.", "error");
     }
   }, { signal });
-  context.cleanups.push(() => { pending?.abort(); rendered?.(); });
+  context.cleanups.push(() => { closeScan(false); pending?.abort(); rendered?.(); });
 }
 
 function timer(container, context) {
   const { esc, selectPuzzle, signal, value, store } = context;
   const puzzle = context.puzzle;
+  const supportsCfop = puzzle === "3x3x3";
   container.innerHTML = '<div class="rb-tool-timer"><section class="rb-panel rb-stack rb-timer-session" aria-label="Lượt giải">' +
     '<div class="rb-filters">' + selectPuzzle(puzzle) +
-    '<label class="rb-check rb-inspection-toggle"><input type="checkbox" data-inspection> Quan sát khối 15 giây</label></div>' +
+    '<label class="rb-check rb-inspection-toggle"><input type="checkbox" data-inspection> Quan sát khối 15 giây</label>' +
+    (supportsCfop ? '<label class="rb-field">Chế độ đồng hồ<select data-split-mode><option value="regular">Bấm giờ thường</option><option value="cfop">Bấm giờ theo chặng (CFOP)</option></select></label>' : '') + '</div>' +
     '<div class="rb-scramble"><h3>Chuỗi xáo</h3><code class="rb-notation" data-timer-scramble></code></div>' +
     '<div class="rb-clock-station" data-timer-state="idle"><div class="rb-clock" role="timer" tabindex="0" aria-label="Đồng hồ. Dùng phím cách để bắt đầu hoặc dừng." data-clock>0,00 s</div>' +
     '<p class="rb-note" data-timer-phase>Bấm nút hoặc phím cách khi đặt tiêu điểm ở đồng hồ.</p>' +
     '<div class="rb-inspection-track" aria-hidden="true"></div></div>' +
-    '<div class="rb-controls"><button class="rb-primary" type="button" data-start>Bắt đầu</button><button type="button" data-new-scramble>Xáo mới</button></div>' +
+    '<div class="rb-controls rb-timer-actions"><button class="rb-primary" type="button" data-start>Bắt đầu</button><button type="button" data-new-scramble>Xáo mới</button>' +
+    (supportsCfop ? '<button type="button" data-split hidden disabled>Đánh dấu Dấu cộng</button>' : '') + '</div>' +
+    (supportsCfop ? '<section class="rb-timer-splits" data-split-panel hidden aria-label="Các chặng CFOP">' +
+      '<p class="rb-note">Mốc do bạn đánh dấu khi giải khối thật. Bấm M hoặc nút đánh dấu khi xong mỗi chặng. Bấm Space trên đồng hồ để bắt đầu hoặc dừng.</p>' +
+      '<ol class="rb-timer-split-marks" data-split-marks></ol><p class="rb-note" data-split-status role="status"></p></section>' : '') +
     '<p class="rb-timer-feedback" role="status" data-timer-feedback hidden></p></section>' +
     '<section class="rb-panel rb-stack rb-timer-history" data-history></section></div>';
   const get = (selector) => container.querySelector(selector);
@@ -207,6 +459,11 @@ function timer(container, context) {
   const startButton = get("[data-start]");
   const refresh = get("[data-new-scramble]");
   const check = get("[data-inspection]");
+  const splitMode = get("[data-split-mode]");
+  const splitPanel = get("[data-split-panel]");
+  const splitButton = get("[data-split]");
+  let splitInUse = false;
+  let marks = [];
   let scramble = "";
   let started = 0;
   let status = "idle";
@@ -232,6 +489,40 @@ function timer(container, context) {
     startButton.disabled = !scramble;
   }
 
+  function cfopHistory(rows) {
+    const reference = rows.find((row) => splitDurations(row));
+    const weeks = cfopWeeklySolves(rows, puzzle);
+    const weekMax = Math.max(1, ...weeks.map((week) => week.count));
+    const showWeeks = weeks.some((week) => week.count);
+    if (!reference && !showWeeks && splitMode?.value !== "cfop") return "";
+
+    let results = '<p class="rb-note">Hoàn thành đủ bốn mốc để xem thời gian từng chặng.</p>';
+    if (reference) {
+      const durations = splitDurations(reference);
+      const { count, averages } = recentCfopComparison(rows, reference);
+      const slowest = CFOP_STAGES[durations.indexOf(Math.max(...durations))];
+      const scale = Math.max(1, ...durations, ...averages);
+      results = '<p class="rb-note">Lượt đủ mốc gần nhất · ' + esc(new Date(reference.time).toLocaleString("vi-VN")) +
+        (count ? ' · So với trung bình ' + count + ' lượt CFOP 3×3 trước đó.' : ' · Cần thêm một lượt đủ mốc để so sánh.') + '</p>' +
+        '<ul class="rb-timer-split-breakdown">' + CFOP_STAGES.map(({ label }, i) =>
+          '<li><div><strong>' + label + '</strong><span>' + formatTime(durations[i]) + '</span></div>' +
+          '<meter min="0" max="' + scale + '" value="' + durations[i] + '" aria-label="' + label + ' · lượt vừa giải"></meter>' +
+          (count ? '<div class="rb-timer-split-average"><span>Trung bình</span><span>' + formatTime(averages[i]) + '</span></div>' +
+            '<meter min="0" max="' + scale + '" value="' + averages[i] + '" aria-label="' + label + ' · trung bình"></meter>' : '') + '</li>'
+        ).join("") + '</ul><p class="rb-note">Chặng dài nhất là <strong>' + slowest.label + '</strong>. ' +
+        context.link(slowest.path, slowest.action) + '</p>' +
+        (reference.penalty === "+2" ? '<p class="rb-note">Hai giây phạt được cộng vào tổng lượt giải.</p>' : '');
+    }
+    const weekly = showWeeks ? '<h4>Lượt CFOP theo tuần</h4><ul class="rb-timer-weeks">' +
+      weeks.map(({ start, count }) => {
+        const date = new Date(start).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+        return '<li><meter min="0" max="' + weekMax + '" value="' + count + '" aria-label="Tuần ' + esc(date) + '"></meter>' +
+          '<div><span>' + esc(date) + '</span><strong>' + count + ' lượt</strong></div></li>';
+      }).join("") + '</ul>' : '<p class="rb-note">Số lượt luyện theo tuần sẽ hiện sau lượt CFOP đầu tiên.</p>';
+    return '<section class="rb-timer-analysis" data-split-analysis><h4>Thời gian theo chặng · CFOP 3×3</h4>' +
+      '<p class="rb-note">Mốc tự đánh dấu. Bộ giải xác nhận trạng thái mô hình riêng.</p>' + results + weekly + '</section>';
+  }
+
   function history() {
     const rows = value.records.filter((row) => row.puzzle === puzzle);
     const best = rows.length ? Math.min(...rows.map(solveScore)) : null;
@@ -241,9 +532,11 @@ function timer(container, context) {
     ].map(([label, ms]) => '<div><strong>' + formatTime(ms) + '</strong><span>' + label + '</span></div>').join("") +
       '</div><details class="rb-timer-help"><summary>Cách tính ao5 và ao12</summary><p class="rb-note">Lấy 5 hoặc 12 lượt gần nhất, bỏ lượt nhanh nhất và chậm nhất, rồi tính trung bình. ' +
       '+2 cộng hai giây. Nếu còn lượt DNF sau khi bỏ lượt chậm nhất, kết quả trung bình là DNF.</p></details>' +
+      (supportsCfop ? cfopHistory(rows) : '') +
       (rows.length ? '<ul class="rb-timer-list">' + rows.slice(0, 60).map((row) => (
         '<li><div><strong>' + formatTime(solveScore(row)) + '</strong> <time datetime="' + new Date(row.time).toISOString() + '">' +
-        esc(new Date(row.time).toLocaleString("vi-VN")) + '</time><code>' + esc(row.scramble) + '</code></div>' +
+        esc(new Date(row.time).toLocaleString("vi-VN")) + '</time><code>' + esc(row.scramble) + '</code>' +
+        (row.method === "cfop" ? '<small>CFOP · ' + (row.splits?.length ?? 0) + '/4 mốc tự đánh dấu</small>' : '') + '</div>' +
         '<label class="rb-field">Phạt<select data-penalty="' + esc(row.id) + '">' + [["ok", "Không"], ["+2", "+2"], ["DNF", "DNF"]].map(([key, label]) =>
           '<option value="' + key + '"' + (key === row.penalty ? " selected" : "") + '>' + label + '</option>'
         ).join("") + '</select></label></li>'
@@ -279,11 +572,48 @@ function timer(container, context) {
     feedback.hidden = false;
   }
 
+  function renderSplitMarks() {
+    if (!supportsCfop) return;
+    const show = splitMode.value === "cfop";
+    splitPanel.hidden = !show;
+    splitButton.hidden = !show;
+    splitMode.disabled = status !== "idle";
+    splitButton.disabled = status !== "running" || !splitInUse;
+    if (!show) {
+      readout.setAttribute("aria-label", "Đồng hồ. Dùng phím cách để bắt đầu hoặc dừng.");
+      return;
+    }
+    readout.setAttribute("aria-label", "Đồng hồ theo chặng. Dùng phím cách để bắt đầu hoặc dừng, phím M để đánh dấu.");
+    const next = CFOP_STAGES[marks.length];
+    splitButton.textContent = next?.id === "pll" ? "PLL · Dừng và lưu" : "Đánh dấu " + (next?.label || CFOP_STAGES[0].label);
+    get("[data-split-marks]").innerHTML = CFOP_STAGES.map(({ label }, i) => {
+      const marked = i < marks.length;
+      const active = status === "running" && i === marks.length;
+      return '<li' + (active ? ' aria-current="step"' : '') + ' data-marked="' + marked + '"><span>' + label + '</span><strong>' +
+        (marked ? formatTime(marks[i] - (marks[i - 1] ?? 0)) : "—") + '</strong></li>';
+    }).join("");
+    get("[data-split-status]").textContent = status === "running" ? "Đang giải chặng " + next.label + "." :
+      marks.length ? "Đã ghi " + marks.length + "/4 mốc." : "Bắt đầu bấm giờ để đánh dấu mốc.";
+  }
+
+  function markSplit() {
+    if (status !== "running" || !splitInUse) return;
+    const now = performance.now();
+    if (marks.length === CFOP_STAGES.length - 1) {
+      finish(now);
+      return;
+    }
+    marks.push(Math.round(now - started));
+    renderSplitMarks();
+  }
+
   function action() {
     if (!scramble) return;
     const now = performance.now();
     if (status === "idle") {
       feedback.hidden = true;
+      splitInUse = splitMode?.value === "cfop";
+      marks = [];
       station.style.removeProperty("--rb-time-remaining");
       started = now;
       status = check.checked ? "inspection" : "running";
@@ -300,34 +630,60 @@ function timer(container, context) {
       phase.textContent = "Đang bấm giờ" + (penalty !== "ok" ? " · " + penalty : "") + ".";
       startButton.textContent = "Dừng và lưu";
     } else {
-      status = "idle";
-      cancelAnimationFrame(frame);
-      lastRecord = undefined;
-      const row = { id: crypto.randomUUID(), puzzle, ms: Math.round(now - started), time: Date.now(), scramble, penalty };
-      if (validRecord(row)) {
-        lastRecord = row.id;
-        value.records = mergeRecords(value.records, [row]);
-        announceRecord(row, store.save());
-        phase.textContent = "Bắt đầu lượt giải tiếp theo khi sẵn sàng.";
-        history();
-      } else {
-        phase.textContent = "Sẵn sàng cho lượt mới.";
-        feedback.dataset.tone = "error";
-        feedback.textContent = "Lượt vừa rồi vượt thời lượng có thể lưu.";
-        feedback.hidden = false;
-      }
-      startButton.textContent = "Bắt đầu";
-      refresh.disabled = false;
-      check.disabled = false;
-      newScramble();
+      finish(now);
+      return;
     }
     station.dataset.timerState = status;
+    renderSplitMarks();
+  }
+
+  function finish(now) {
+    status = "idle";
+    cancelAnimationFrame(frame);
+    lastRecord = undefined;
+    const row = { id: crypto.randomUUID(), puzzle, ms: Math.round(now - started), time: Date.now(), scramble, penalty };
+    if (splitInUse) {
+      marks = completeSplitMarks(marks, row.ms);
+      Object.assign(row, { method: "cfop", splitSource: "manual", splits: marks });
+    }
+    if (validRecord(row)) {
+      lastRecord = row.id;
+      value.records = mergeRecords(value.records, [row]);
+      announceRecord(row, store.save());
+      phase.textContent = "Bắt đầu lượt giải tiếp theo khi sẵn sàng.";
+      history();
+    } else {
+      marks = [];
+      phase.textContent = "Sẵn sàng cho lượt mới.";
+      feedback.dataset.tone = "error";
+      feedback.textContent = "Lượt vừa rồi vượt thời lượng có thể lưu.";
+      feedback.hidden = false;
+    }
+    startButton.textContent = "Bắt đầu";
+    refresh.disabled = false;
+    check.disabled = false;
+    station.dataset.timerState = status;
+    if (document.activeElement === splitButton) readout.focus({ preventScroll: true });
+    renderSplitMarks();
+    newScramble();
   }
   startButton.addEventListener("click", action, { signal });
   readout.addEventListener("keydown", (event) => {
     if (event.code !== "Space") return;
     event.preventDefault();
     if (!event.repeat) action();
+  }, { signal });
+  splitButton?.addEventListener("click", markSplit, { signal });
+  splitMode?.addEventListener("change", () => {
+    marks = [];
+    renderSplitMarks();
+    history();
+  }, { signal });
+  if (supportsCfop) container.addEventListener("keydown", (event) => {
+    if (!splitInUse || status !== "running" || event.key.toLowerCase() !== "m" || event.metaKey || event.ctrlKey || event.altKey ||
+      event.target.closest("input, select, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    if (!event.repeat) markSplit();
   }, { signal });
   refresh.addEventListener("click", newScramble, { signal });
   get("[data-history]").addEventListener("change", async (event) => {

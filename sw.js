@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1094";
+const CACHE = "hh-identity-portal-v1095";
+// Previous release: hh-identity-portal-v1094.
 // Previous release: hh-identity-portal-v1093.
 // Previous release: hh-identity-portal-v1092.
 // Previous release: hh-identity-portal-v1091.
@@ -253,13 +254,15 @@ const RUNTIME_ASSETS = [
   "./all-game-pack-casual.js?v=5",
   "./all-game.css?v=6",
   "./rubik.css?v=7",
-  "./rubik-workspaces.css?v=3",
-  "./rubik-entry.js?v=6",
-  "./rubik.mjs?v=6",
+  "./rubik-workspaces.css?v=4",
+  "./rubik-scan.css?v=1",
+  "./rubik-splits.css?v=1",
+  "./rubik-entry.js?v=7",
+  "./rubik.mjs?v=7",
   "./rubik-lessons.mjs?v=4",
   "./rubik-cases.mjs?v=6",
-  "./rubik-progress.mjs?v=4",
-  "./rubik-player.mjs?v=6",
+  "./rubik-progress.mjs?v=5",
+  "./rubik-player.mjs?v=7",
   "./rubik-playback.mjs?v=3",
   "./rubik-engine.mjs?v=6",
   "./rubik-gesture.mjs?v=1",
@@ -270,8 +273,12 @@ const RUNTIME_ASSETS = [
   "./rubik-mirror-cases.mjs?v=5",
   "./rubik-large-cases.mjs?v=5",
   "./rubik-large-lessons.mjs?v=5",
-  "./rubik-trainer.mjs?v=5",
-  "./rubik-tools.mjs?v=6",
+  "./rubik-trainer.mjs?v=6",
+  "./rubik-tools.mjs?v=7",
+  "./rubik-scan.mjs?v=1",
+  "./rubik-scan-colors.mjs?v=1",
+  "./rubik-solve-guide.mjs?v=1",
+  "./rubik-timing.mjs?v=1",
   "./rubik-media.mjs?v=3",
   "./all-game-scenes.js?v=5",
   "./all-game.js?v=6",
@@ -1028,7 +1035,7 @@ const CORE = [
   "./config.js?v=10",
   "./platform-orchestrator.js?v=2",
   "./platform-module-bridge.js?v=2",
-  "./performance-loader.js?v=750",
+  "./performance-loader.js?v=751",
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",

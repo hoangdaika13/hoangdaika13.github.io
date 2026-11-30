@@ -92,6 +92,41 @@ html[data-theme="light"] .rb :is(.rb-tool-solver, .rb-tool-practice, .rb-tool-ti
 }
 .rb-solve-empty p { max-width: 34ch; }
 .rb-solve-result[data-solved] { border-color: color-mix(in srgb, var(--rb-accent) 52%, var(--rb-line)); }
+.rb :is(.rb-solve-hold, .rb-solve-reconcile) {
+  display: grid;
+  min-width: 0;
+  gap: .65rem;
+  padding: clamp(.7rem, 2vw, 1rem);
+  border: 1px solid var(--rb-line);
+  border-radius: .75rem;
+  background: var(--rb-bg);
+}
+.rb :is(.rb-solve-hold, .rb-solve-reconcile) > :is(p, h3, h4) { margin: 0; }
+.rb .rb-solve-reconcile > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  padding-inline: .2rem;
+  color: var(--rb-text);
+  font-weight: 700;
+}
+.rb .rb-solve-reconcile form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .55rem;
+  min-width: 0;
+}
+.rb .rb-solve-reconcile form input { width: min(100%, 10rem); }
+.rb .rb-physical-cue {
+  border-inline-start: .2rem solid var(--rb-accent);
+  padding: .5rem .75rem;
+  border-radius: .35rem;
+  color: var(--rb-text);
+  background: var(--rb-work-highlight, var(--rb-bg));
+  overflow-wrap: anywhere;
+}
+.rb .rb-solver-scanner { grid-column: 1 / -1; min-width: 0; }
+.rb .rb-progress-drills .rb-review-queue li > div { min-width: 0; }
 
 .rb-tool-practice .rb-practice-session { align-content: start; }
 .rb-practice-toolbar { padding-bottom: .5rem; border-bottom: 1px solid var(--rb-line); }

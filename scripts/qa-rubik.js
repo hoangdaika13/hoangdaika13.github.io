@@ -1182,8 +1182,280 @@ async function coachZoom(context) {
   assert.deepEqual(errors, []);
 }
 
+const SCAN_SEQUENCE = ["F", "R", "B", "L", "U", "D"];
+const SCAN_COLORS = { U: "#f8d825", R: "#ce232d", F: "#285dcc", D: "#ecece6", L: "#f58725", B: "#23a662" };
+const SCAN_SCRAMBLE = "R U F2 L D' B R2";
+
+async function prepareScanCamera(context, cells) {
+  await context.addInitScript(({ fixture }) => {
+    window.qaCameraAttempts = 0;
+    window.qaCameraTracks = [];
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 360;
+    const context = canvas.getContext("2d");
+    const makeFrame = (colors) => {
+      const c = context.canvas;
+      context.fillStyle = "#111319";
+      context.fillRect(0, 0, c.width, c.height);
+      colors.forEach((color, index) => {
+        context.fillStyle = color;
+        context.fillRect(index % 3 * 120 + 4, Math.floor(index / 3) * 120 + 4, 112, 112);
+      });
+    };
+    navigator.mediaDevices.getUserMedia = async ({ audio, video }) => {
+      if (audio || !video) throw new Error("Unexpected capture scope");
+      window.qaCameraAttempts += 1;
+      if (window.qaCameraAttempts === 1) throw new DOMException("Test permission denied", "NotAllowedError");
+      makeFrame(fixture);
+      const stream = canvas.captureStream(12);
+      window.qaCameraTracks.push(...stream.getTracks());
+      return stream;
+    };
+  }, { fixture: cells.map((code) => SCAN_COLORS[code]) });
+}
+
+async function scanPhoto(page, cells, options = {}) {
+  const png = await page.evaluate(({ colors, dimIndex, ambiguousIndex }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 360;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#111319";
+    context.fillRect(0, 0, 360, 360);
+    colors.forEach((color, index) => {
+      context.fillStyle = index === dimIndex ? "#1c1d25" : index === ambiguousIndex ? "#dc6426" : color;
+      context.fillRect(index % 3 * 120 + 4, Math.floor(index / 3) * 120 + 4, 112, 112);
+    });
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, { colors: cells.map((code) => SCAN_COLORS[code]), ...options });
+  await page.locator("[data-rb-scan-photo]").setInputFiles({
+    name: "rubik-face.png", mimeType: "image/png", buffer: Buffer.from(png, "base64")
+  });
+  await page.locator("[data-rb-scan-image]").waitFor();
+}
+
+function scanSticker(page, index) {
+  return page.locator('[data-rb-scan-cell="' + index + '"]');
+}
+
+async function scanWorkspace(context, { width, fixture, complete = false, capture = false, release = false } = {}) {
+  const engine = await import("../rubik-engine.mjs");
+  const scrambled = engine.applyMoves(engine.solvedFaces(3), SCAN_SCRAMBLE, 3);
+  const face = (code) => {
+    const offset = engine.FACE_ORDER.indexOf(code) * 9;
+    return [...scrambled.slice(offset, offset + 9)];
+  };
+  if (fixture) await prepareScanCamera(context, face("F"));
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(15000);
+  await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
+  await guest(page);
+  if (release) {
+    await page.locator('script[src="performance-loader.js?v=751"]').waitFor({ state: "attached" });
+  }
+  await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
+  await page.locator("[data-rb-open-scan]").click();
+  const scanner = page.locator(".rb-solver-scanner");
+  await scanner.locator("[data-rb-scan-step]").waitFor();
+  await noOverflow(page);
+  assert.equal(await scanner.locator("[data-rb-scan-face]").count(), 6);
+  assert.ok((await scanner.locator("[data-rb-scan-accept-face]").boundingBox()).height >= 44);
+  if (fixture) {
+    assert.equal(await page.evaluate(() => window.qaCameraAttempts), 0);
+    const camera = page.locator("[data-rb-scan-camera]");
+    await camera.click();
+    await page.waitForFunction(() => /quyền|cho phép/i.test(document.querySelector("[data-rb-scan-media]")?.textContent));
+    await camera.click();
+    const captureButton = page.locator("[data-rb-scan-capture]");
+    await captureButton.click();
+    await page.locator("[data-rb-scan-image]").waitFor();
+    assert.deepEqual(await scanner.locator("[data-rb-scan-cell]").evaluateAll((tiles) => tiles.map((tile) => tile.dataset.color)), face("F"));
+    await go(page, "/rubik", ".rb-hero");
+    await page.waitForFunction(() => window.qaCameraTracks.length === 1 && window.qaCameraTracks.every((track) => track.readyState === "ended"));
+    await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
+    await page.locator("[data-rb-open-scan]").click();
+    await scanner.locator("[data-rb-scan-step]").waitFor();
+  }
+  if (width === 375) {
+    const theme = await page.locator(".rb").evaluate((root) => {
+      const before = getComputedStyle(root).getPropertyValue("--rb-panel").trim();
+      document.body.dataset.appTheme = "light";
+      return [before, getComputedStyle(root).getPropertyValue("--rb-panel").trim()];
+    });
+    assert.notEqual(theme[0], theme[1]);
+    assert.equal(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+  }
+  const accept = scanner.locator("[data-rb-scan-accept-face]");
+  for (const [index, code] of SCAN_SEQUENCE.entries()) {
+    const cells = face(code);
+    if (index === 0) {
+      await scanPhoto(page, cells, complete ? { dimIndex: 0, ambiguousIndex: 1 } : {});
+      if (complete) {
+        assert.equal(await scanSticker(page, 0).getAttribute("data-rb-scan-uncertain"), "");
+        assert.equal(await scanSticker(page, 1).getAttribute("data-rb-scan-uncertain"), "");
+      }
+      if (capture) {
+        await scanner.locator("[data-rb-scan-title]").evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+        await page.screenshot({ path: path.join(output, width === 375 ? "quet-mobile.png" : "quet-desktop.png"), animations: "disabled" });
+      }
+      if (complete) {
+        for (const position of [0, 1]) {
+          await scanner.locator('[data-rb-scan-color="' + cells[position] + '"]').click();
+          await scanSticker(page, position).click();
+          assert.equal(await scanSticker(page, position).getAttribute("data-rb-scan-uncertain"), null);
+        }
+      }
+    } else if (complete && code === "R") {
+      await scanPhoto(page, [6, 3, 0, 7, 4, 1, 8, 5, 2].map((item) => cells[item]));
+    } else {
+      await scanPhoto(page, cells);
+    }
+    if (!complete) {
+      await noOverflow(page);
+      await scanner.locator("[data-rb-scan-close]").click();
+      await scanner.waitFor({ state: "hidden" });
+      await go(page, "/rubik/dong-ho", "[data-split-mode]");
+      await page.locator("[data-split-mode]").selectOption("cfop");
+      await page.locator("[data-split]").waitFor();
+      await noOverflow(page);
+      assert.deepEqual(errors, []);
+      return page;
+    }
+    await accept.click();
+  }
+  const confirmation = scanner.locator("[data-rb-scan-confirm]");
+  assert.equal(await confirmation.isDisabled(), true, "rotated face must fail physical validation");
+  await scanner.locator('[data-rb-scan-edit="R"]').click();
+  await scanPhoto(page, face("R"));
+  await accept.click();
+  await scanner.locator("[data-rb-scan-valid]").waitFor();
+  await confirmation.click();
+  const hold = page.locator("[data-rb-hold-confirm]");
+  await hold.click();
+  const player = page.locator("[data-rb-solver-player]");
+  const current = player.locator('[data-player-step][aria-current="step"]');
+  await current.waitFor();
+  assert.equal(await current.getAttribute("data-player-step"), "0");
+  const moves = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
+  assert.equal(engine.applyMoves(scrambled, moves.join(" "), 3), engine.solvedFaces(3));
+  assert.ok((await player.locator('[data-player="next"]').boundingBox()).height >= 44);
+  await player.locator('[data-player="next"]').click();
+  await player.locator('[data-player-step="1"][aria-current="step"]').waitFor();
+  await player.locator('[data-player="back"]').click();
+  await player.locator('[data-player-step="0"][aria-current="step"]').waitFor();
+  await player.locator('[data-player="next"]').click();
+  await player.locator('[data-player-step="1"][aria-current="step"]').waitFor();
+  await noOverflow(page);
+  if (capture && width !== 375) {
+    await player.locator("[data-rb-physical-cue]").evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+    await page.screenshot({ path: path.join(output, "loi-giai-desktop.png"), animations: "disabled" });
+  }
+  if (fixture) {
+    await player.locator("summary").filter({ hasText: "Lặp đoạn" }).click();
+    await player.locator("[data-rb-loop-start]").selectOption("2");
+    await player.locator("[data-rb-loop-end]").selectOption("3");
+    await player.locator("[data-rb-loop-save]").click();
+    const savedLink = page.locator("[data-rb-saved-drill] a");
+    await savedLink.waitFor();
+    const drillRoute = (await savedLink.getAttribute("href")).replace(/^#/, "");
+    const [saved] = await page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveDrills);
+    assert.equal(saved.facelets, engine.applyMoves(scrambled, moves[0], 3));
+    assert.equal(saved.algorithm, moves.slice(1, 3).join(" "));
+    assert.ok(Number.isFinite(saved.camera?.pitch));
+    assert.equal(await page.evaluate(() => localStorage.getItem("hh.rubik.v1.guest").includes("data:image")), false);
+    const reconcile = page.locator("[data-rb-reconcile]");
+    await reconcile.locator("summary").click();
+    await reconcile.locator("[data-rb-reconcile-preview] .rb-net").waitFor();
+    await reconcile.locator('[name="correction"]').fill(moves[1]);
+    await reconcile.locator("[data-rb-reconcile-solve]").click();
+    await page.locator("[data-rb-hold-confirm]").waitFor();
+    const corrected = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
+    assert.equal(engine.applyMoves(engine.applyMoves(scrambled, moves.slice(0, 2).join(" "), 3), corrected.join(" "), 3), engine.solvedFaces(3));
+    await go(page, "/rubik/tien-trinh", ".rb-progress-drills");
+    await page.locator(".rb-progress-drills a").click();
+    await go(page, drillRoute, "[data-rb-solve-drill-player] [data-move]");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const drill = page.locator(".rb-solve-drill");
+    await drill.locator("[data-move]").first().waitFor();
+    assert.equal(await drill.locator(".rb-notation").textContent(), saved.algorithm);
+    for (const move of saved.algorithm.split(" ")) await drill.locator('[data-move="' + move + '"]').click();
+    await page.waitForFunction(() => /Đã hoàn thành mục tiêu/.test(document.querySelector("[data-rb-solve-drill-player]").textContent));
+  }
+  assert.deepEqual(errors, []);
+  return page;
+}
+
+async function scanViewport(browser, width, options = {}) {
+  const { mobile = false, recording = false, ...checks } = options;
+  const size = { width, height: width === 375 ? 1020 : 980 };
+  const context = await browser.newContext({
+    viewport: size, serviceWorkers: "block", isMobile: mobile, hasTouch: mobile,
+    ...(width === 375 ? { reducedMotion: "reduce" } : {}),
+    ...(recording ? { recordVideo: { dir: path.join(output, "recordings"), size } } : {})
+  });
+  let video;
+  try {
+    await isolateRequests(context);
+    const page = await scanWorkspace(context, { width, ...checks });
+    video = page.video();
+    if (checks.complete && !recording) await scanTimer(page, mobile);
+    console.log("PASS Rubik scan " + width + "px" + (checks.complete ? " (six faces, correction and 3D solution)" : ""));
+  } finally {
+    await context.close();
+  }
+  if (video) {
+    await video.saveAs(path.join(output, "quet-va-giai.webm"));
+    await video.delete();
+  }
+}
+
+async function scanTimer(page, mobile = false) {
+  await go(page, "/rubik/dong-ho", "[data-split-mode]");
+  await page.locator("[data-split-mode]").selectOption("cfop");
+  const clock = page.locator("[data-clock]");
+  const start = page.locator("[data-start]");
+  const split = page.locator("[data-split]");
+  if (mobile) await start.tap();
+  else await clock.press("Space");
+  for (const stage of ["Dấu cộng", "F2L", "OLL", "PLL"]) {
+    assert.match(await split.textContent(), new RegExp(stage));
+    if (mobile) await split.tap();
+    else await clock.press("m");
+  }
+  await page.locator("[data-split-analysis]").waitFor();
+  assert.match(await page.locator("[data-split-analysis]").textContent(), /tự đánh dấu/i);
+  const [record] = await page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).records);
+  assert.equal(record.method, "cfop");
+  assert.equal(record.splitSource, "manual");
+  assert.equal(record.splits.length, 4);
+  assert.equal(record.splits.at(-1), record.ms);
+  assert.ok(record.scramble.length > 5);
+  await go(page, "/rubik/dong-ho?puzzle=4x4x4", "[data-clock]");
+  assert.equal(await page.locator("[data-split-mode]").count(), 0);
+  await noOverflow(page);
+}
+
 (async () => {
   const browser = await chromium.launch(browserOptions);
+  if (["scan", "scan-desktop", "scan-live"].includes(process.env.HH_QA_MODE)) {
+    const mode = process.env.HH_QA_MODE;
+    try {
+      if (mode === "scan-live") await scanViewport(browser, 1440, { complete: true, release: true });
+      else {
+        await scanViewport(browser, 1440, { fixture: true, complete: true, capture: true });
+        if (mode === "scan") {
+          await scanViewport(browser, 375, { mobile: true, complete: true, capture: true });
+          await scanViewport(browser, 820, { mobile: true });
+          if (process.env.HH_QA_VIDEO) await scanViewport(browser, 1280, { complete: true, recording: true });
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+    if (mode === "scan") await chromiumZoom((context) => scanWorkspace(context));
+    return;
+  }
   if (["coach", "coach-capture"].includes(process.env.HH_QA_MODE)) {
     const capturesOnly = process.env.HH_QA_MODE === "coach-capture";
     try {

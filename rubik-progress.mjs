@@ -9,6 +9,8 @@ export const REVIEW_QUEUE_NAMES = Object.freeze({
 const REVIEW_RESULTS = new Set(["correct", "incorrect", "skipped"]);
 const REVIEW_REASONS = new Set([...Object.keys(REVIEW_QUEUE_NAMES), "new", "retry"]);
 const PRACTICE_HISTORY_LIMIT = 2000;
+const SOLVE_DRILL_LIMIT = 100;
+const DRILL_FACES = "URFDLB";
 const REVIEW_LAUNCH = /^[1-9a-z][0-9a-z]{0,9}$/;
 const validKey = (id) => typeof id === "string" && SLUG.test(id) && !Object.hasOwn(Object.prototype, id);
 const validIndexedKey = (key) => {
@@ -19,7 +21,7 @@ const validHint = (level) => Number.isInteger(level) && level >= 0 && level <= 3
 const validTime = (time) => Number.isFinite(time) && time > 0 && time <= 8.64e15;
 const empty = () => ({
   version: 1, last: {}, lessons: {}, lessonSteps: {}, lessonHints: {}, reviews: {}, sessions: {}, loops: {},
-  history: [], records: [], labels: false, twoD: false
+  history: [], records: [], solveDrills: [], labels: false, twoD: false
 });
 
 export function reviewSessionCount(count) {
@@ -113,6 +115,47 @@ function readLoops(raw) {
     }]));
 }
 
+function readSolveDrill(drill) {
+  if (!drill || !validKey(drill.id) || !validTime(drill.time) || typeof drill.facelets !== "string" ||
+    !/^[URFDLB]{54}$/.test(drill.facelets) || typeof drill.algorithm !== "string" ||
+    !drill.algorithm.trim() || drill.algorithm.length > 600) return null;
+  const { id, time, facelets, algorithm, camera } = drill;
+  if ([...DRILL_FACES].some((face, index) => facelets[index * 9 + 4] !== face ||
+    [...facelets].filter((color) => color === face).length !== 9)) return null;
+  const saved = { id, time, facelets, algorithm: algorithm.trim() };
+  if (Number.isFinite(camera?.pitch) && Math.abs(camera.pitch) <= 90 && Number.isFinite(camera.yaw)) {
+    saved.camera = { pitch: camera.pitch, yaw: ((camera.yaw % 360) + 540) % 360 - 180 };
+  }
+  return saved;
+}
+
+export function saveSolveDrill(state, drill) {
+  const clean = readSolveDrill(drill);
+  if (!clean) return null;
+  state.solveDrills = [clean, ...(state.solveDrills || []).filter((item) => item.id !== clean.id)].slice(0, SOLVE_DRILL_LIMIT);
+  return clean;
+}
+
+function readSolveDrills(drills) {
+  if (!Array.isArray(drills)) return [];
+  const sorted = drills.map(readSolveDrill).filter(Boolean).sort((a, b) => b.time - a.time);
+  const byId = new Map();
+  for (const drill of sorted) {
+    if (!byId.has(drill.id)) byId.set(drill.id, drill);
+    if (byId.size >= SOLVE_DRILL_LIMIT) break;
+  }
+  return [...byId.values()];
+}
+
+function splitFields(record) {
+  const { method, splitSource, splits, ms, puzzle } = record;
+  if (puzzle !== "3x3x3" || method !== "cfop" || !["manual", "model"].includes(splitSource) ||
+    !Array.isArray(splits) || splits.length > 4 || !splits.every((mark, index) =>
+      Number.isInteger(mark) && mark >= (index ? splits[index - 1] : 0) && mark <= ms) ||
+    splits.length === 4 && splits[3] !== ms) return {};
+  return { method, splitSource, splits: [...splits] };
+}
+
 export function validRecord(record) {
   return record && typeof record.id === "string" && SLUG.test(record.id) &&
     typeof record.puzzle === "string" && SLUG.test(record.puzzle) &&
@@ -126,7 +169,10 @@ export function mergeRecords(current, imported) {
   const records = new Map(current.map((row) => [row.id, row]));
   for (const row of imported.filter(validRecord)) {
     if (!records.has(row.id)) {
-      records.set(row.id, { id: row.id, puzzle: row.puzzle, ms: row.ms, time: row.time, scramble: row.scramble, penalty: row.penalty });
+      records.set(row.id, {
+        id: row.id, puzzle: row.puzzle, ms: row.ms, time: row.time, scramble: row.scramble,
+        penalty: row.penalty, ...splitFields(row)
+      });
     }
   }
   return [...records.values()].sort((a, b) => b.time - a.time).slice(0, 2000);
@@ -142,6 +188,7 @@ export function loadProgress(user, storage) {
     const raw = JSON.parse(storage.getItem(key));
     if (raw?.version === 1) {
       value.records = mergeRecords([], Array.isArray(raw.records) ? raw.records : []);
+      value.solveDrills = readSolveDrills(raw.solveDrills);
       for (const field of ["last", "lessons", "reviews"]) {
         const valid = Object.entries(raw[field] || {}).filter(([id]) => validKey(id));
         value[field] = Object.fromEntries(valid);

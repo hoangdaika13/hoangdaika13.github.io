@@ -2,7 +2,7 @@ import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS, BEGINNER_STAGES } fro
 import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=5";
 import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=6";
 import { CASE_CLIPS, SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
-import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=4";
+import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=5";
 
 const NAV = [
   ["", "Tổng quan"], ["hoc", "Bắt đầu học"], ["cong-thuc", "Thư viện công thức"],
@@ -17,13 +17,13 @@ const groupById = new Map(CASE_GROUPS.map((group) => [group.id, group]));
 const puzzleById = new Map(PUZZLES.map((puzzle) => [puzzle.id, puzzle]));
 const sections = {
   "mo-phong": ["Tự xoay Rubik", "Chọn loại khối rồi thử từng nước bằng nút xoay hoặc bàn phím."],
-  "giai-khoi": ["Giải khối của tôi", "Nhập màu sáu mặt hoặc chuỗi xáo Rubik 3×3 để xem lời giải từng nước."],
+  "giai-khoi": ["Giải khối của tôi", "Quét hoặc tô màu sáu mặt Rubik 3×3 để xem lời giải từng nước."],
   "luyen-tap": ["Luyện tập", "Ôn nhận diện, nhớ công thức và tự xoay đến mục tiêu."],
   "dong-ho": ["Đồng hồ luyện giải", "Ghi lại lượt giải, mức phạt và trung bình của từng loại khối."]
 };
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const search = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d").replace(/’/g, "'").trim();
-const bootPlayer = () => import("./rubik-player.mjs?v=6");
+const bootPlayer = () => import("./rubik-player.mjs?v=7");
 const lessonPath = (id) => "/rubik/hoc/" + encodeURIComponent(id);
 const canPractice = (part) => typeof part?.setup === "string" && Boolean(part.algorithm);
 const savedStepKey = (lesson, index) => lesson + "--" + (index < 0 ? "exercise" : index);
@@ -148,8 +148,9 @@ function overview(container, context) {
       dueCount ? dueCount + " công thức đến hạn. Ưu tiên các ca cần ôn." : "Ôn tối đa năm công thức bằng cách nhận diện trạng thái 3D.") + '</p>' +
     '<div class="rb-controls">' + reviewLink(puzzle, session ? "Tiếp tục buổi ôn" : "Bắt đầu buổi ôn", session) +
     (session ? "" : link(training, "Chọn nhóm và số ca")) + '</div></article><article class="rb-panel rb-home-path"><p class="rb-eyebrow">Thực hành tự do</p><h3>Tự xoay và bấm giờ</h3><p>' +
-    'Luyện trên khối 3D hoặc ghi thời gian giải Rubik thật.</p><div class="rb-controls">' +
-    link(linkPuzzle("mo-phong", puzzle), "Mở mô phỏng") + link(linkPuzzle("dong-ho", puzzle), "Mở đồng hồ") +
+    'Xoay khối 3D, quét Rubik thật hoặc đo thời gian từng chặng.</p><div class="rb-controls">' +
+    link(linkPuzzle("mo-phong", puzzle), "Mở mô phỏng") + link("/rubik/giai-khoi", "Giải khối thật") +
+    link(linkPuzzle("dong-ho", puzzle), "Mở đồng hồ") +
     '</div></article></div></section>';
 
   const model = container.querySelector("[data-rb-hero-model]");
@@ -841,6 +842,16 @@ function savedLoopsPanel(context) {
     ).join("") + '</ul>' : '<p class="rb-note">Mở Lặp đoạn trong trình phát công thức để lưu các nước cần ôn.</p>') + '</article>';
 }
 
+function savedDrillsPanel(context) {
+  const drills = context.value.solveDrills;
+  if (!drills.length) return "";
+  return '<article class="rb-panel rb-progress-drills"><h3>Bài luyện từ khối thật</h3><ul class="rb-review-queue">' +
+    drills.map((drill) => '<li><div><strong>' + drill.algorithm.trim().split(/\s+/).length + ' nước · Rubik 3×3</strong><p>' +
+      esc(new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(drill.time)) +
+      '</p></div>' + link("/rubik/giai-khoi?drill=" + encodeURIComponent(drill.id), "Mở bài luyện") + '</li>').join("") +
+    '</ul></article>';
+}
+
 function progressPage(container, context) {
   const covered = getCaseCoverage();
   const review = Object.values(context.value.reviews);
@@ -848,7 +859,7 @@ function progressPage(container, context) {
     '<div class="rb-stats"><div><strong>' + Object.keys(context.value.lessons).length + '</strong><span>Bài đã học</span></div><div><strong>' +
     review.filter((item) => item.status === "known").length + '</strong><span>Công thức đã nhớ</span></div><div><strong>' +
     context.value.records.length + '</strong><span>Lượt bấm giờ</span></div></div>' +
-    reviewDashboard(context) + practiceChart(context) + savedLoopsPanel(context) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
+    reviewDashboard(context) + practiceChart(context) + savedLoopsPanel(context) + savedDrillsPanel(context) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
     (CASES.filter((item) => context.value.reviews[item.id]?.favorite).map((item) => link(casePath(item.id), item.name)).join("") || '<p>Chưa lưu công thức yêu thích.</p>') +
     '</div></article><h3>Độ phủ nội dung</h3><div class="rb-progress-grid" data-rb-coverage></div>' +
     '<p class="rb-note">Số có clip được đếm riêng. Bảng này phản ánh dữ liệu đang có trong bản hiện tại.</p></section>';
@@ -946,7 +957,7 @@ export function mountRubik(host, { route = "/rubik", currentUser } = {}) {
     visualization(body.querySelector("[data-rb-free]"), { puzzle, free: true, whiteBottom: true }, context);
   } else if (sections[page]) {
     body.innerHTML = '<section class="rb-section">' + header(...sections[page]) + '<div data-rb-tool role="status">Đang mở công cụ…</div></section>';
-    import("./rubik-tools.mjs?v=6").then(({ mountTool }) => {
+    import("./rubik-tools.mjs?v=7").then(({ mountTool }) => {
       if (!context.alive()) return;
       const panel = body.querySelector("[data-rb-tool]");
       panel.removeAttribute("role");

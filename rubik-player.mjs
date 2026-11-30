@@ -91,7 +91,7 @@ function control(text, action, label = "") {
 export function mountPlayer(host, {
   puzzle, group, camera = cameraPreset(puzzle, group), setup = "", algorithm = "", facelets, free = false,
   labels = false, twoD = false, whiteBottom = false, onPreference, goal, goalAlgorithm, onGoal,
-  guided, onHint, savedLoop, onSaveLoop
+  guided, onHint, savedLoop, onSaveLoop, angle, walkPhysical = false, onPosition
 } = {}) {
   const size = cubeSize(puzzle);
   if (!size) {
@@ -126,18 +126,21 @@ export function mountPlayer(host, {
   if (!free) for (const move of moves) states.push(engine.applyMoves(states.at(-1), move, size));
   let index = 0;
   let view;
-  let savedAngle;
+  let savedAngle = angle;
   let interaction = "observe";
   const history = [];
   let checkpoints = [{ step: 0, aligned: true }];
   let lastGuidedIndex;
-  let speed = 1;
+  let speed = walkPhysical ? 0.5 : 1;
   let reachedGoal = false;
   const mirror = puzzle === "mirror";
   const displayState = (state) => whiteBottom && !mirror ? whiteBottomState(state) : state;
   const abort = new AbortController();
   const keyHelp = "Chọn nút mặt để xoay. Có thể dùng phím U, R, F, D, L, B. Giữ Shift để đảo chiều.";
-  host.innerHTML = '<div class="rb-board"' + (free ? ' tabindex="0"' : '') + ' aria-label="' + esc(free ? keyHelp : "Mô hình Rubik") + '"></div>' +
+  host.innerHTML = (walkPhysical
+    ? '<div class="rb-turn-guide rb-physical-cue" role="status" data-rb-physical-cue>' +
+      '<strong class="rb-turn-guide-key" data-guide-key></strong><span class="rb-turn-guide-text" data-guide-text></span></div>'
+    : "") + '<div class="rb-board"' + (free ? ' tabindex="0"' : '') + ' aria-label="' + esc(free ? keyHelp : "Mô hình Rubik") + '"></div>' +
     '<div class="rb-controls rb-player-controls">' + control("Đặt lại", "reset") +
     control("Lùi", "back", free ? "Hoàn tác" : "Lùi một nước") +
     (!free ? control("Phát", "play") : "") + control(free ? "Làm lại" : "Tiến một nước", "next") + '</div>' +
@@ -161,6 +164,7 @@ export function mountPlayer(host, {
     '<p class="rb-player-status" role="status"></p>';
   const find = (selector) => host.querySelector(selector);
   const board = find(".rb-board");
+  const physicalCue = find("[data-rb-physical-cue]");
   const status = find(".rb-player-status");
   const type = find("[data-rb-move-kind]");
   const face = find("[data-rb-move-face]");
@@ -205,11 +209,13 @@ export function mountPlayer(host, {
     }
   });
   if (practiceControls) info.append(practiceControls.root);
-  info.append(guide.guide);
+  if (!walkPhysical) info.append(guide.guide);
   if (timeline) {
     info.append(timeline.timeline);
     if (loop) info.append(loop.panel);
-    find(".rb-player-controls").append(createSpeedControl((value) => { speed = value; }, abort.signal));
+    const speedControl = createSpeedControl((value) => { speed = value; }, abort.signal);
+    speedControl.querySelector("select").value = String(speed);
+    find(".rb-player-controls").append(speedControl);
   }
 
   function showExtra(kindChanged = false) {
@@ -261,6 +267,18 @@ export function mountPlayer(host, {
     find("[data-rb-view-help]").textContent = viewHelp + colorKey;
   }
 
+  function updatePhysicalCue() {
+    const cue = physicalCue;
+    const upcoming = moves[index];
+    const key = cue.querySelector("[data-guide-key]");
+    key.hidden = !upcoming;
+    key.textContent = upcoming ? upcoming + (upcoming.endsWith("2") ? " · 180°" : upcoming.endsWith("'") ? " ↺" : " ↻") : "";
+    cue.querySelector("[data-guide-text]").textContent = upcoming
+      ? "Nước " + (index + 1) + " · " + describeCubeMove(upcoming)
+      : "Khối trên màn hình đã được giải.";
+    view.highlight?.(upcoming || "");
+  }
+
   function update(move) {
     const location = checkpoints[index];
     const changed = lastGuidedIndex !== index;
@@ -275,7 +293,8 @@ export function mountPlayer(host, {
     if (play) play.disabled = !moves.length;
     const activeMove = move || (free ? history[index - 1] : moves[index - 1]);
     const wait = free ? "Chọn một mặt để thử xoay." : "Chọn một ký hiệu hoặc nút Tiến để xem nước đầu tiên.";
-    guide.show(activeMove || "", activeMove ? describeCubeMove(activeMove) : wait);
+    if (walkPhysical) updatePhysicalCue();
+    else guide.show(activeMove || "", activeMove ? describeCubeMove(activeMove) : wait);
     if (free) {
       const solved = engine.isSolved(states[index], size);
       status.textContent = meetsGoal ? "Đã hoàn thành mục tiêu." : solved ? "Khối đã về trạng thái giải." : index + " nước đã xoay.";
@@ -288,6 +307,11 @@ export function mountPlayer(host, {
         " · " + moves[index - 1] + " · " + describeCubeMove(moves[index - 1]) : "");
       timeline.select(index);
     }
+    onPosition?.(getPosition());
+  }
+
+  function getPosition() {
+    return { index, facelets: states[index], angle: view.getCamera?.() || savedAngle };
   }
 
   function stop() {
@@ -388,10 +412,20 @@ export function mountPlayer(host, {
   createView();
   showExtra(true);
   update();
-  return () => {
+  function dispose() {
     abort.abort();
     stop();
     practiceControls?.destroy();
     view.destroy();
-  };
+  }
+
+  return Object.assign(dispose, {
+    seek,
+    pause() {
+      stop();
+      view.finishTurn?.();
+      if (walkPhysical) updatePhysicalCue();
+    },
+    getPosition
+  });
 }

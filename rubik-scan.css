@@ -1,0 +1,98 @@
+.rb .rb-scan { display: grid; gap: 1rem; }
+.rb-scan-head, .rb-scan-foot, .rb-scan-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .55rem;
+}
+.rb-scan-head, .rb-scan-foot { justify-content: space-between; gap: .85rem; }
+.rb-scan-head h3 { margin-bottom: .25rem; }
+.rb-scan-foot { padding-block-start: .65rem; border-top: 1px solid var(--rb-line); }
+.rb-scan-foot p { margin: 0; font-variant-numeric: tabular-nums; }
+.rb-scan-faces, .rb-scan-review-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .5rem;
+}
+.rb .rb-scan-faces button { justify-content: flex-start; gap: .5rem; text-transform: capitalize; }
+.rb-scan-faces b { margin-inline-start: auto; color: var(--rb-accent); }
+.rb .rb-scan-faces button[aria-current="step"], .rb .rb-scan-palette button[aria-pressed="true"] {
+  border-color: var(--rb-accent); background: var(--rb-hover);
+}
+.rb-scan-faces i, .rb-scan-top i, .rb-scan-palette i {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: .88rem;
+  aspect-ratio: 1;
+  border: 1px solid #17243b94;
+  border-radius: 35%;
+  background: var(--rb-scan-swatch);
+  box-shadow: inset 0 1px 2px #ffffff59;
+}
+.rb-scan-workspace {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.75rem), 1fr));
+  gap: .75rem; margin-bottom: .8rem;
+}
+.rb-scan-card {
+  display: grid; align-content: start; justify-items: start; gap: .6rem;
+  min-width: 0; padding: clamp(.65rem, 2vw, .9rem);
+  border: 1px solid var(--rb-line); border-radius: 1rem; background: var(--rb-bg);
+}
+.rb-scan-card p, .rb-scan-summary > p { font-size: .93rem; }
+.rb-scan-card .rb-scan-top { display: flex; align-items: center; gap: .5rem; color: var(--rb-text); }
+.rb-scan-orientation {
+  width: min(100%, 13rem); justify-self: center; overflow: hidden; border-radius: .85rem;
+  background: radial-gradient(ellipse at center, var(--rb-stage-glow), var(--rb-stage-ground) 75%);
+}
+.rb-scan-view {
+  position: relative; isolation: isolate; display: grid; place-items: center;
+  justify-self: center; width: min(100%, 15rem); aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--rb-line); border-radius: .85rem;
+  background: radial-gradient(ellipse at center, var(--rb-stage-glow), var(--rb-stage-ground) 90%);
+}
+.rb-scan-view video, .rb-scan-view canvas, .rb-scan-reticle { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rb-scan-view video, .rb-scan-view canvas { object-fit: cover; }
+.rb-scan-reticle {
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(100% / 3 - .5px), #d6fffbc2 calc(100% / 3), transparent calc(100% / 3 + 1.5px),
+      transparent calc(200% / 3 - .5px), #d6fffbc2 calc(200% / 3), transparent calc(200% / 3 + 1.5px)),
+    linear-gradient(to bottom, transparent calc(100% / 3 - .5px), #d6fffbc2 calc(100% / 3), transparent calc(100% / 3 + 1.5px),
+      transparent calc(200% / 3 - .5px), #d6fffbc2 calc(200% / 3), transparent calc(200% / 3 + 1.5px));
+}
+.rb-scan-view [data-rb-scan-placeholder] {
+  position: relative; z-index: 1; width: min(92%, 12rem); padding: .4rem .5rem;
+  border: 1px solid var(--rb-line); border-radius: .4rem; background: var(--rb-panel);
+  color: var(--rb-muted); font-size: .88rem; text-align: center;
+}
+.rb-scan-cells {
+  display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); gap: .28rem;
+  width: min(100%, 12.25rem);
+}
+.rb .rb-scan-cells button {
+  padding: 0; aspect-ratio: 1; border: 1px solid var(--rb-line); border-radius: .5rem;
+  background: var(--rb-scan-swatch); box-shadow: inset 0 1px 3px #ffffff50;
+}
+.rb .rb-scan-cells button:disabled { opacity: 1; }
+.rb .rb-scan-cells button:hover:not(:disabled) { background: var(--rb-scan-swatch); border-color: var(--rb-focus); }
+.rb-scan-cells button[data-rb-scan-uncertain] { border: 2px dashed #541f00; }
+.rb-scan-cells button span:not(:empty) {
+  display: inline-grid; place-items: center; min-width: 1.1rem; min-height: 1.1rem;
+  padding-inline: .14rem; border-radius: .3rem; background: #191e31; color: #fff5dd;
+  font: 700 .72rem/1.05 system-ui, sans-serif;
+}
+.rb-scan-palette { display: flex; gap: .3rem; flex-wrap: wrap; }
+.rb .rb-scan-palette button { gap: .35rem; padding-inline: .45rem; }
+.rb .rb-scan-notice {
+  padding: .55rem .7rem; border-radius: .55rem;
+  border: 1px solid var(--rb-gold); color: var(--rb-gold); background: var(--rb-panel);
+}
+.rb .rb-scan-notice[data-rb-scan-valid] { border-color: var(--rb-accent); color: var(--rb-accent); }
+.rb-scan-summary { display: grid; gap: .7rem; }
+.rb .rb-scan-review-faces button { display: grid; gap: .35rem; text-transform: capitalize; align-content: start; }
+.rb .rb-scan-review-faces button[data-rb-scan-issue] { border-color: var(--rb-gold); }
+.rb .rb-scan-review-faces button[data-rb-scan-issue] small { color: var(--rb-gold); }
+.rb-scan-review-faces small { color: var(--rb-muted); text-transform: none; }
+.rb-scan-mini { width: 3.5rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-inline: auto; }
+.rb-scan-mini i {
+  display: block; aspect-ratio: 1; border: 1px solid #17243b94; border-radius: 20%;
+  background: var(--rb-scan-swatch);
+}
