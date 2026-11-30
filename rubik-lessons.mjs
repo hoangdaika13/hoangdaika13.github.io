@@ -76,6 +76,19 @@ const edgeDot = edgeElbow + " U2 " + edgeLine;
 const cornerTwistSetup = "x2 U D' R' D R D' R' D R D' R' D R D' R' D R U' D' R' D R D' R' D R";
 const finishCornerTwists = [twist, twist, "U", twist, twist, twist, twist, "U'"].join(" ");
 
+export const BEGINNER_STAGES = [
+  { title: "Đọc ký hiệu", lessons: ["notation"], check: "notation",
+    outcome: "Nhận ra sáu mặt, chiều xoay và dấu nháy. Hoàn tác một nước mặt phải." },
+  { title: "Dấu cộng trắng", lessons: ["white-cross"], check: "white-cross",
+    outcome: "Bốn cạnh trắng nằm dưới và màu bên khớp với từng tâm." },
+  { title: "Hai tầng đầu", lessons: ["white-corners", "middle-edges"], check: "middle-edges",
+    outcome: "Tầng trắng hoàn chỉnh và cả bốn cạnh giữa khớp tâm hai bên." },
+  { title: "Tầng cuối", lessons: ["yellow-cross", "yellow-edges", "place-corners", "twist-corners"], check: "twist-corners",
+    outcome: "Khớp cạnh, đặt đúng góc rồi căn mặt trên cho các dải màu bên thẳng hàng." },
+  { title: "Giải trọn khối", lessons: ["walkthrough", "walkthrough-2", "walkthrough-3"], check: "walkthrough",
+    outcome: "Hoàn thành một lượt giải từ trạng thái xáo mẫu và kiểm tra đủ sáu mặt." }
+];
+
 const BEGINNER = [
   tutorial("notation", CUBE, "Cầm khối trắng dưới và đọc ký hiệu", "Tập sáu mặt, dấu nháy, nước 180°, lớp giữa, hai lớp và xoay toàn khối.", [
     example("Đặt tâm trắng ở đáy", "Đặt tâm trắng ở mặt D, tâm vàng ở mặt U và quay một mặt bên về phía bạn làm F. Tâm có một màu, cạnh có hai màu, góc có ba màu. Nhớ rằng U và D chỉ vị trí mặt theo tay cầm; tên đó có thể đổi khi xoay cả khối.", whiteDown, ""),
@@ -101,7 +114,7 @@ const BEGINNER = [
     example("Đọc dấu ngoặc trong công thức", "Số sau ngoặc tròn cho biết số lần lặp cả cụm. Nếu cả cụm có dấu nháy, hãy đọc ngược thứ tự và đảo chiều từng nước. Với [A:B], thực hiện A, B rồi A'. Với [A,B], thêm B' ở cuối. Trong mẫu, mỗi cụm đi kèm cụm đảo ngược.", whiteDown, "(R U R' U')2 (R U R' U')2' [R:U] [R:U]' [R,U] [R,U]'")
   ], {
     mistake: "Lấy chiều quay theo góc nhìn trước cho mọi mặt. Hãy tưởng tượng nhìn trực diện từng mặt đang xoay.",
-    exercise: { goal: "Mặt phải đã xoay một phần tư vòng. Hãy chọn nước ngược để đưa nó về vị trí ban đầu.", setup: "x2 R", algorithm: "R'" },
+    exercise: { goal: "Mặt phải đã xoay một phần tư vòng. Hãy chọn nước ngược để đưa nó về vị trí ban đầu.", setup: "x2 R", algorithm: "R'", criterion: "sequence", focus: "Nhìn ba ô dọc bên phải của mặt trước rồi đối chiếu với tâm mặt bên." },
     sources: [source("WCA · Quy ước ký hiệu", "https://www.worldcubeassociation.org/regulations/#article-12-notation"), source("J Perm · Ký hiệu", "https://jperm.net/3x3/moves"), ...mainSources],
     video: youtube("emOpNhejJXo", "CubeSkills · Ký hiệu", 0, 212, "Đổi góc cầm để nhìn trực diện mặt đang xoay. Đọc dấu nháy và số 2 trước khi xoay.")
   }),
@@ -373,7 +386,7 @@ const MORE = [
     example("Xoay các góc còn lại", "Với vàng trên, giữ góc cần xoay ở trên–trước–phải và lặp nhóm R' D' R D đến khi nó hướng đúng. Xoay U sang góc kế tiếp, giữ nguyên hướng của cả khối. Căn U khi đã đồng màu.")
   ], {
     mistake: "Dựa riêng vào màu trên để đánh giá góc; ở 2×2 cần so cả hai màu bên với các góc đã giải.",
-    exercise: { goal: "Tạo tầng đầu với bốn mặt bên khớp, rồi làm đủ sáu mặt." },
+    exercise: { goal: "Chèn góc trắng vào khe dưới–trước–phải. Đối chiếu hai ô dưới trên cả bốn mặt bên.", setup: "x2 U R U' R'", algorithm: turn, focus: "Tìm góc trắng có hai màu trùng với mặt trước và mặt phải." },
     sources: [twoSource], video: youtube("N_X9zADW4M0", "J Perm · Giải mẫu 2×2", 0, undefined, "Đọc cả ba màu của mỗi viên góc, sau đó theo dõi lượt giải từ đầu đến cuối.")
   }),
   tutorial("pocket-ortega", "2x2x2", "2×2 · Ortega và PBL", "Giải theo ba bước gồm một mặt, OLL và hoán vị cả hai tầng.", [
@@ -402,7 +415,7 @@ const MORE = [
     example("Thu gọn về 3×3", "Sau khi có đủ mười hai cạnh cặp, chỉ xoay lớp ngoài. Coi bốn ô tâm là một tâm và một cặp cạnh là một viên, rồi giải theo lộ trình 3×3. Xem bài parity nếu kết quả tầng cuối có kiểu lật hoặc đổi chỗ đặc trưng của khối chẵn.")
   ], {
     prerequisite: "twist-corners", sources: [largerIntro, yauSource],
-    exercise: { goal: "Ghép hai mảnh cạnh có cùng màu và trả lớp trong để tâm về nguyên dạng." },
+    exercise: { goal: "Xoay đúng lớp trong để trả các dải tâm của khối về mẫu. Kiểm tra hai mặt chứa tâm đang lệch.", setup: "x2 2R", algorithm: "2R'", focus: "Nhìn dải thứ hai tính từ mặt phải ở hai tâm bị lệch." },
     mistake: "Ghép đủ sáu tâm nhưng sai thứ tự quanh khối. Hãy so với ba mặt của một viên góc.",
     video: youtube("1M9DE1WyzO4", "J Perm · Giải mẫu 4×4", 0, undefined, "Video minh họa Yau. Dừng để xem riêng kỹ thuật ghép tâm và ghép cạnh dùng chung.")
   }),

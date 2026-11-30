@@ -106,6 +106,10 @@ html[data-theme="light"] .rb :is(.rb-tool-solver, .rb-tool-practice, .rb-tool-ti
 .rb .rb-session-results { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; margin: 0; list-style: none; }
 .rb-session-results li { padding: .58rem .8rem; border: 1px solid var(--rb-line); border-radius: .72rem; background: var(--rb-bg); color: var(--rb-muted); }
 .rb-session-results strong { color: var(--rb-text); font-variant-numeric: tabular-nums; }
+.rb [data-rb-session-recap] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.rb [data-rb-session-recap] > li { display: grid; min-width: 0; gap: .5rem; }
+.rb [data-rb-review-plan] { min-width: 0; }
+.rb [data-rb-case-review-stats] { padding: .4rem .55rem; border-radius: .45rem; background: var(--rb-bg); }
 .rb-practice-challenge {
   display: grid;
   align-items: center;

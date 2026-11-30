@@ -1,5 +1,6 @@
-import * as engine from "./rubik-engine.mjs?v=5";
-import { createAutoPlayback, createLoopControl, createSpeedControl, createStepTimeline, createTurnGuide, turnTiming } from "./rubik-playback.mjs?v=2";
+import * as engine from "./rubik-engine.mjs?v=6";
+import { createPracticeControls, createPracticeRoute } from "./rubik-guidance.mjs?v=1";
+import { createAutoPlayback, createLoopControl, createSpeedControl, createStepTimeline, createTurnGuide, turnTiming } from "./rubik-playback.mjs?v=3";
 
 export const defaultPuzzle = "3x3x3";
 export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -10,18 +11,24 @@ const oppositeDisplay = { U: "D", D: "U", F: "B", B: "F" };
 export const whiteBottomSticker = (color) => oppositeDisplay[color] || color;
 export const whiteBottomState = (state) => state.replace(/[UDFB]/g, whiteBottomSticker);
 
-export function describeCubeMove(move) {
+function cubeMoveTarget(move) {
   const parsed = /^(\d+)?([URFDLBMESxyz])(w)?(2|')?$/.exec(move);
-  if (!parsed) return "";
+  if (!parsed) return null;
   const [, depth, key, wide, suffix] = parsed;
+  const face = faceNames[key]?.toLowerCase();
+  if ("xyz".includes(key)) return { target: "cả khối quanh trục " + key, key, suffix };
+  if ("MES".includes(key)) return { target: "lớp giữa " + key, key, suffix };
+  if (wide) return { target: (depth || "2") + " lớp sát mặt " + face, key, suffix };
+  if (depth) return { target: "lớp thứ " + depth + " tính từ mặt " + face, key, suffix };
+  return { target: "mặt " + face, key, suffix };
+}
+
+export function describeCubeMove(move) {
+  const detail = cubeMoveTarget(move);
+  if (!detail) return "";
+  const { target, key, suffix } = detail;
   const axes = { M: "L", E: "D", S: "F", x: "R", y: "U", z: "F" };
-  const lower = (face) => faceNames[face].toLowerCase();
-  let action;
-  if ("xyz".includes(key)) action = "Xoay cả khối quanh trục " + key;
-  else if ("MES".includes(key)) action = "Xoay lớp giữa " + key;
-  else if (wide) action = "Xoay cùng lúc " + (depth || "2") + " lớp tính từ mặt " + lower(key);
-  else if (depth) action = "Xoay lớp thứ " + depth + " tính từ mặt " + lower(key);
-  else action = "Xoay mặt " + lower(key);
+  const action = "Xoay " + target;
   if (suffix === "2") return action + " 180°.";
   return action + " 90° " + (suffix === "'" ? "ngược" : "thuận") +
     " chiều kim đồng hồ khi nhìn thẳng mặt " + (axes[key] || key) + ".";
@@ -83,11 +90,12 @@ function control(text, action, label = "") {
 
 export function mountPlayer(host, {
   puzzle, group, camera = cameraPreset(puzzle, group), setup = "", algorithm = "", facelets, free = false,
-  labels = false, twoD = false, whiteBottom = false, onPreference, goal, goalAlgorithm, onGoal
+  labels = false, twoD = false, whiteBottom = false, onPreference, goal, goalAlgorithm, onGoal,
+  guided, onHint, savedLoop, onSaveLoop
 } = {}) {
   const size = cubeSize(puzzle);
   if (!size) {
-    if (typeof engine.mountSpecialPuzzle === "function") return engine.mountSpecialPuzzle(host, { puzzle, setup, algorithm, free, labels, twoD, goalAlgorithm, onGoal });
+    if (typeof engine.mountSpecialPuzzle === "function") return engine.mountSpecialPuzzle(host, { puzzle, setup, algorithm, free, labels, twoD, goalAlgorithm, onGoal, guided, onHint, savedLoop, onSaveLoop });
     host.innerHTML = '<p class="rb-note">Khối này có hướng dẫn bằng chữ và video. Bạn có thể dùng Rubik thật để làm theo.</p>';
     return () => {};
   }
@@ -95,12 +103,18 @@ export function mountPlayer(host, {
   let initial;
   let moves;
   let extraMoves = [];
+  let practice;
+  const guidanceConfig = guided === true ? {} : guided || {};
   try {
     initial = snapshot(puzzle, setup, facelets);
     moves = engine.parseMoves(algorithm, size);
     if (free && goalAlgorithm) {
       const required = engine.parseMoves(goalAlgorithm, size);
-      goal ??= engine.applyMoves(initial, required, size);
+      if (guided && required.length) {
+        practice = createPracticeRoute(initial, required, (state, move) => engine.applyMoves(state, move, size),
+          Object.is, guidanceConfig.criterion);
+      }
+      goal ??= practice?.target ?? engine.applyMoves(initial, required, size);
       extraMoves = [...new Set(required)].filter((move) => !/^[URFDLB](?:'|2)?$/.test(move));
     }
   } catch {
@@ -113,7 +127,10 @@ export function mountPlayer(host, {
   let index = 0;
   let view;
   let savedAngle;
+  let interaction = "observe";
   const history = [];
+  let checkpoints = [{ step: 0, aligned: true }];
+  let lastGuidedIndex;
   let speed = 1;
   let reachedGoal = false;
   const mirror = puzzle === "mirror";
@@ -124,6 +141,9 @@ export function mountPlayer(host, {
     '<div class="rb-controls rb-player-controls">' + control("Đặt lại", "reset") +
     control("Lùi", "back", free ? "Hoàn tác" : "Lùi một nước") +
     (!free ? control("Phát", "play") : "") + control(free ? "Làm lại" : "Tiến một nước", "next") + '</div>' +
+    (free ? '<div class="rb-controls rb-player-interaction" role="group" aria-label="Cách dùng khối 3D" data-rb-input-modes>' +
+      '<button type="button" data-player="interaction" data-rb-input-mode="observe" aria-pressed="true">Quan sát</button>' +
+      '<button type="button" data-player="interaction" data-rb-input-mode="turn" aria-pressed="false">Xoay lớp</button></div>' : "") +
     '<div data-rb-playback-info></div><div class="rb-controls rb-player-settings">' + control("Về góc chuẩn", "camera") +
     control(twoD ? "Xem 3D" : "Xem 2D", "mode") + control(mirror ? "Ký hiệu viên" : "Ký hiệu màu", "labels") +
     (free && !goal ? control("Xáo khối", "shuffle") : "") + '</div><p class="rb-note" data-rb-view-help></p>' +
@@ -159,7 +179,32 @@ export function mountPlayer(host, {
     }
   });
   const timeline = !free && createStepTimeline(moves, seek, abort.signal);
-  const loop = playback && createLoopControl(moves, playback.setLoopStart, abort.signal);
+  const loop = playback && createLoopControl(moves, playback.setLoopStart, abort.signal, { savedLoop, onSaveLoop });
+  const practiceControls = practice && createPracticeControls({
+    guide: practice, config: guidanceConfig, signal: abort.signal, onHint,
+    getMove(location) {
+      return location.aligned ? practice.moves[location.step] :
+        history[index - 1] ? engine.inverseMoves(history[index - 1], size) : "";
+    },
+    describe: describeCubeMove,
+    focusMove: (move) => "Quan sát " + (cubeMoveTarget(move)?.target || "lớp được đánh dấu") + ".",
+    highlight(move) { view.highlight?.(move); },
+    preview(move, previewHost) {
+      if (view.previewMove?.(move)) return;
+      view.highlight?.(move);
+      const after = engine.applyMoves(states[index], move, size);
+      previewHost.innerHTML = diagram(displayState(after), size, {
+        labels, mirror, description: "Kết quả sau nước gợi ý " + move
+      });
+      return () => previewHost.replaceChildren();
+    },
+    showTarget(target) {
+      target.innerHTML = diagram(displayState(practice.target), size, {
+        labels, mirror, description: "Trạng thái mục tiêu của bài luyện"
+      });
+    }
+  });
+  if (practiceControls) info.append(practiceControls.root);
   info.append(guide.guide);
   if (timeline) {
     info.append(timeline.timeline);
@@ -188,7 +233,8 @@ export function mountPlayer(host, {
     board.replaceChildren();
     try {
       const render = twoD ? engine.renderCube2D : engine.renderCube3D;
-      view = render(board, displayState(states[index]), size, { labels, mirror, camera, angle: savedAngle });
+      view = render(board, displayState(states[index]), size, { labels, mirror, camera, angle: savedAngle,
+        onTurn: free ? turn : undefined, describeMove: describeCubeMove });
     } catch {
       view = engine.renderCube2D(board, displayState(states[index]), size, { labels, mirror });
       twoD = true;
@@ -196,12 +242,33 @@ export function mountPlayer(host, {
     find('[data-player="mode"]').textContent = twoD ? "Xem 3D" : "Xem 2D";
     find('[data-player="camera"]').hidden = twoD;
     find('[data-player="labels"]').setAttribute("aria-pressed", String(labels));
-    const viewHelp = twoD ? "Sơ đồ mở phẳng sáu mặt." : "Kéo trên khối hoặc dùng phím mũi tên để đổi góc nhìn.";
+    updateInteraction();
+  }
+
+  function updateInteraction() {
+    const modes = find("[data-rb-input-modes]");
+    if (modes) {
+      modes.hidden = twoD || typeof view.setInteraction !== "function";
+      view.setInteraction?.(interaction);
+      modes.querySelectorAll("[data-rb-input-mode]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.rbInputMode === interaction));
+      });
+    }
+    const viewHelp = twoD ? "Sơ đồ mở phẳng sáu mặt." : free && interaction === "turn"
+      ? "Kéo một ô theo hướng muốn xoay và thả để thực hiện. Bấm Esc để hủy."
+      : "Kéo trên khối hoặc dùng phím mũi tên để đổi góc nhìn.";
     const colorKey = labels && !mirror ? " Tr là trắng, V là vàng, Đ là đỏ, Ca là cam, Xl là xanh lá, Xd là xanh dương." : "";
     find("[data-rb-view-help]").textContent = viewHelp + colorKey;
   }
 
   function update(move) {
+    const location = checkpoints[index];
+    const changed = lastGuidedIndex !== index;
+    const matches = free && goal && index > 0 && [...goal].every((color, i) => color === "." || color === states[index][i]);
+    const meetsGoal = matches && (!practice?.strict || location.aligned && location.step === practice.moves.length);
+    if (practiceControls && changed) view.highlight?.("");
+    practiceControls?.step(location, Boolean(meetsGoal), changed);
+    lastGuidedIndex = index;
     view.update(displayState(states[index]), { move, ...turnTiming(speed) });
     find('[data-player="back"]').disabled = index === 0;
     find('[data-player="next"]').disabled = index === states.length - 1;
@@ -211,9 +278,8 @@ export function mountPlayer(host, {
     guide.show(activeMove || "", activeMove ? describeCubeMove(activeMove) : wait);
     if (free) {
       const solved = engine.isSolved(states[index], size);
-      const meetsGoal = goal && [...goal].every((color, i) => color === "." || color === states[index][i]);
       status.textContent = meetsGoal ? "Đã hoàn thành mục tiêu." : solved ? "Khối đã về trạng thái giải." : index + " nước đã xoay.";
-      if (meetsGoal && !reachedGoal && index > 0) {
+      if (meetsGoal && !reachedGoal) {
         reachedGoal = true;
         onGoal?.();
       }
@@ -236,8 +302,13 @@ export function mountPlayer(host, {
 
   function turn(notation) {
     stop();
+    const nextState = engine.applyMoves(states[index], notation, size);
     states = states.slice(0, index + 1);
-    states.push(engine.applyMoves(states[index], notation, size));
+    states.push(nextState);
+    if (practice) {
+      checkpoints = checkpoints.slice(0, index + 1);
+      checkpoints.push(practice.checkpoint(nextState, checkpoints[index]));
+    }
     history.splice(index, history.length - index, notation);
     index++;
     update(notation);
@@ -252,6 +323,12 @@ export function mountPlayer(host, {
     const button = event.target.closest("[data-player]");
     if (!button) return;
     const action = button.dataset.player;
+    if (action === "hint" || action === "target") return;
+    if (action === "interaction") {
+      interaction = button.dataset.rbInputMode;
+      updateInteraction();
+      return;
+    }
     if (action === "play") {
       playback.toggle();
       return;
@@ -268,6 +345,8 @@ export function mountPlayer(host, {
       if (free) {
         states = [initial];
         history.length = 0;
+        checkpoints = [{ step: 0, aligned: true }];
+        lastGuidedIndex = undefined;
       }
     } else if (action === "back" && index > 0) {
       move = engine.inverseMoves(sequence[index - 1], size);
@@ -298,7 +377,12 @@ export function mountPlayer(host, {
     turn(letter + (event.shiftKey ? "'" : ""));
   }, { signal: abort.signal });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { stop(); view.finishTurn?.(); }
+    if (document.hidden) {
+      stop();
+      view.cancelInteraction?.();
+      view.finishTurn?.();
+      practiceControls?.closeDemo();
+    }
   }, { signal: abort.signal });
 
   createView();
@@ -307,6 +391,7 @@ export function mountPlayer(host, {
   return () => {
     abort.abort();
     stop();
+    practiceControls?.destroy();
     view.destroy();
   };
 }

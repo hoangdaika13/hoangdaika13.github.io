@@ -122,8 +122,11 @@ export function createAutoPlayback(moveCount, { position, range, speed, advance,
   return { toggle, stop, setLoopStart };
 }
 
-export function createLoopControl(moves, setLoopStart, signal) {
+export function createLoopControl(moves, setLoopStart, signal, { savedLoop, onSaveLoop } = {}) {
   if (!moves.length) return null;
+  let stored = Number.isInteger(savedLoop?.first) && Number.isInteger(savedLoop?.last) &&
+    savedLoop.first >= 1 && savedLoop.first <= savedLoop.last && savedLoop.last <= moves.length
+    ? { first: savedLoop.first, last: savedLoop.last } : null;
   const panel = document.createElement("details");
   panel.className = "rb-loop";
   const summary = document.createElement("summary");
@@ -143,19 +146,61 @@ export function createLoopControl(moves, setLoopStart, signal) {
     return select;
   }
 
-  const first = selectMove("Từ nước ", "data-rb-loop-start", 1);
-  const last = selectMove("Đến nước ", "data-rb-loop-end", moves.length);
+  const first = selectMove("Từ nước ", "data-rb-loop-start", stored?.first ?? 1);
+  const last = selectMove("Đến nước ", "data-rb-loop-end", stored?.last ?? moves.length);
   const label = document.createElement("label");
   label.className = "rb-inline";
   const toggle = document.createElement("input");
   toggle.type = "checkbox";
   toggle.dataset.rbLoopToggle = "";
+  toggle.checked = Boolean(stored);
   label.append(toggle, "Bật lặp đoạn");
   options.append(label);
   panel.append(summary, options);
 
+  const selection = () => ({ first: Number(first.value), last: Number(last.value) });
+  let saveButton, deleteButton, status;
+  if (typeof onSaveLoop === "function") {
+    const actions = document.createElement("div");
+    actions.className = "rb-controls rb-loop-saved-actions";
+    saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.dataset.rbLoopSave = "";
+    saveButton.textContent = "Lưu đoạn này";
+    deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.dataset.rbLoopDelete = "";
+    deleteButton.textContent = "Bỏ đoạn đã lưu";
+    status = document.createElement("p");
+    status.className = "rb-note";
+    status.setAttribute("role", "status");
+    status.textContent = stored ? "Đã khôi phục đoạn đã lưu." : "";
+    actions.append(saveButton, deleteButton, status);
+    panel.append(actions);
+    saveButton.addEventListener("click", () => {
+      stored = selection();
+      const persistent = onSaveLoop(stored);
+      status.textContent = persistent === false ? "Đoạn này được giữ trong phiên hiện tại." : "Đã lưu đoạn " + first.value + "–" + last.value + ".";
+      updateSummary();
+    }, { signal });
+    deleteButton.addEventListener("click", () => {
+      if (!stored) return;
+      stored = null;
+      const persistent = onSaveLoop(null);
+      status.textContent = persistent === false ? "Đã bỏ đoạn trong phiên hiện tại." : "Đã bỏ đoạn đã lưu.";
+      updateSummary();
+      saveButton.focus();
+    }, { signal });
+  }
+
   function updateSummary() {
+    panel.toggleAttribute("data-rb-loop-active", toggle.checked);
     summary.textContent = toggle.checked ? "Lặp đoạn · " + first.value + "–" + last.value : "Lặp đoạn";
+    if (saveButton) {
+      const { first: from, last: to } = selection();
+      saveButton.disabled = stored?.first === from && stored.last === to;
+      deleteButton.hidden = !stored;
+    }
   }
 
   function rangeChanged(event) {
@@ -169,15 +214,15 @@ export function createLoopControl(moves, setLoopStart, signal) {
   first.addEventListener("change", rangeChanged, { signal });
   last.addEventListener("change", rangeChanged, { signal });
   toggle.addEventListener("change", () => {
-    panel.toggleAttribute("data-rb-loop-active", toggle.checked);
     updateSummary();
     if (toggle.checked) setLoopStart(Number(first.value) - 1);
   }, { signal });
 
+  updateSummary();
   return {
     panel,
     get range() {
-      return toggle.checked ? { first: Number(first.value), last: Number(last.value) } : null;
+      return toggle.checked ? selection() : null;
     }
   };
 }

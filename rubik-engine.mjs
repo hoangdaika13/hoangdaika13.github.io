@@ -1,5 +1,7 @@
+import { stickerDragTurn } from "./rubik-gesture.mjs?v=1";
+
 export const FACE_ORDER = "URFDLB";
-export { mountSpecialPreview, mountSpecialPuzzle, scramblePuzzle } from "./rubik-special.mjs?v=5";
+export { mountSpecialPreview, mountSpecialPuzzle, scramblePuzzle } from "./rubik-special.mjs?v=6";
 export const COLORS = Object.freeze({
   U: "#f6f5ec", R: "#ee4256", F: "#1ec589",
   D: "#f8cf45", L: "#ff8544", B: "#3b83ee"
@@ -174,6 +176,15 @@ function rotate(vector, axis, count, center) {
     copy[b] = first;
   }
   return copy;
+}
+
+function singleMove(move, size) {
+  if (!move) return undefined;
+  try {
+    const tokens = parseMoves(move, size);
+    if (tokens.length === 1) return decodeMove(tokens[0], size);
+  } catch { /* Invalid cues do not mark any stickers. */ }
+  return undefined;
 }
 
 function inLayer({ point }, move, size) {
@@ -457,9 +468,16 @@ export function renderCube2D(container, initial, size = 3, options = {}) {
       cell.classList.toggle("rb-turn-target", Boolean(turning && inLayer(stickers[i], turning, size)));
     });
   }
+  function highlight(move) {
+    const spec = singleMove(move, size);
+    const { stickers } = board(size);
+    cells.forEach((cell, index) => {
+      cell.classList.toggle("rb-hint-target", Boolean(spec && inLayer(stickers[index], spec, size)));
+    });
+  }
   container.replaceChildren(root);
   update(initial);
-  return { update, destroy: () => root.remove() };
+  return { update, highlight, destroy: () => root.remove() };
 }
 
 function spanLength(value, unit) {
@@ -480,7 +498,7 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
   const root = element("div", "rubik-cube-stage", {
     display: "grid", placeItems: "center", width: "100%", maxWidth: "27rem",
     aspectRatio: "1.28", marginInline: "auto", perspective: "760px",
-    overflow: "hidden", touchAction: "pan-y", userSelect: "none", cursor: "grab"
+    overflow: "hidden", touchAction: "pan-y", userSelect: "none", cursor: "grab", position: "relative"
   });
   root.tabIndex = 0;
   root.setAttribute("role", "img");
@@ -493,7 +511,7 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
   root.append(scene);
   const { stickers } = board(size);
   const mid = (size - 1) / 2;
-  const cells = mirror ? createMirrorSlots(scene) : stickers.map(({ normal, point, face }) => {
+  const cells = mirror ? createMirrorSlots(scene, stickers) : stickers.map(({ normal, point, face, row, column }) => {
     const slot = element("div", "rubik-3d-slot", {
       position: "absolute", width: 100 / size + "%", height: 100 / size + "%",
       inset: (50 - 50 / size) + "% auto auto " + (50 - 50 / size) + "%",
@@ -505,6 +523,9 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
         spanLength(point[2] - mid + normal[2] / 2, "var(--rubik-sticker-size)")
       ].join(",") + ") " + FACE_ANGLES[face]
     });
+    slot.dataset.rbStickerFace = face;
+    slot.dataset.rbStickerRow = row;
+    slot.dataset.rbStickerColumn = column;
     const cell = element("span", "rubik-cube-cell", {
       display: "grid", placeItems: "center", minWidth: "0",
       borderRadius: size > 4 ? "3px" : "9%", color: "#161922",
@@ -513,8 +534,34 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
     });
     slot.append(cell);
     scene.append(slot);
-    return { slot, cell, point };
+    return { slot, cell, point, normal, surface: point.map((value, axis) => value - mid + normal[axis] / 2) };
   });
+  const canDragTurn = typeof options.onTurn === "function";
+  const pickedSlots = new WeakMap();
+  let dragArrow;
+  let dragBadge;
+  let dragStatus;
+  if (canDragTurn) {
+    for (const part of cells) if (part.normal) pickedSlots.set(part.slot, part);
+    dragArrow = element("span", "rubik-drag-arrow", {
+      position: "absolute", zIndex: "2", pointerEvents: "none", color: "#252034",
+      background: "#fff4bd", padding: ".08rem .38rem", borderRadius: "1rem",
+      font: "800 1.3rem/1.2 system-ui", boxShadow: "0 2px 14px #141517aa"
+    });
+    dragArrow.textContent = "➜";
+    dragBadge = element("span", "rubik-drag-notation", {
+      position: "absolute", zIndex: "2", bottom: ".4rem", left: "50%", transform: "translateX(-50%)",
+      padding: ".3rem .55rem", borderRadius: ".45rem", pointerEvents: "none",
+      background: "#22283d", color: "#fff4bd", font: "700 .9rem/1.25 ui-monospace, monospace"
+    });
+    dragArrow.hidden = dragBadge.hidden = true;
+    root.append(dragArrow, dragBadge);
+    dragStatus = element("span", "rubik-drag-status", {
+      position: "absolute", width: "1px", height: "1px", padding: "0", margin: "-1px",
+      overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap"
+    });
+    dragStatus.setAttribute("role", "status");
+  }
   const resize = () => {
     scene.style.setProperty("--rubik-sticker-size", scene.offsetWidth / size + "px");
   };
@@ -523,7 +570,11 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
   const home = CUBE_CAMERAS[root.dataset.camera];
   let [pitch, yaw] = options.angle || home;
   let pointer = null;
+  let interaction = "observe";
   let previous = "";
+  let shownLabels = options.labels;
+  let demonstration = null;
+  let demoTimer;
   let turn;
   let spin;
   let phaseTimer;
@@ -534,6 +585,7 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
     scene.style.transform = "rotateX(" + pitch + "deg) rotateY(" + yaw + "deg)";
   }
   function resetCamera() {
+    cancelInteraction();
     [pitch, yaw] = home;
     camera();
   }
@@ -552,21 +604,32 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
     delete root.dataset.turnPhase;
     spin = turn = finish = undefined;
   }
+  function paint(facelets, labels) {
+    if (mirror) paintMirrorSlots(cells, facelets, labels);
+    else cells.forEach(({ cell }, i) => paintCell(cell, facelets[i], labels));
+  }
+  function cancelDemo() {
+    if (demonstration === null) return;
+    clearTimeout(demoTimer);
+    const original = demonstration;
+    demonstration = null;
+    clearTurn();
+    describe(root, original, size, mirror);
+    paint(original, shownLabels);
+    previous = original;
+  }
   function finishTurn() {
-    finish?.();
+    if (demonstration !== null) cancelDemo();
+    else finish?.();
   }
   function onMotionChange() {
     if (motion.matches) finishTurn();
   }
   motion?.addEventListener?.("change", onMotionChange);
-  function update(state, { labels = options.labels, move = "", duration = 300, preview = 90 } = {}) {
+  function present(state, { labels, move = "", duration = 300, preview = 90 } = {}) {
     finishTurn();
     clearTurn();
     describe(root, state, size, mirror);
-    const paint = (facelets) => {
-      if (mirror) paintMirrorSlots(cells, facelets, labels);
-      else cells.forEach(({ cell }, i) => paintCell(cell, facelets[i], labels));
-    };
     try {
       const moves = move ? parseMoves(move, size) : [];
       const spec = moves.length === 1 && decodeMove(moves[0], size);
@@ -576,7 +639,7 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
       }
       if (!spec || motion?.matches || !duration || !previous ||
         applyMoves(previous, moves, size) !== state || typeof scene.animate !== "function") {
-        paint(state);
+        paint(state, labels);
         previous = state;
         return;
       }
@@ -594,24 +657,113 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
       }], { delay: preview, duration, easing: "cubic-bezier(.32,.02,.24,1)", fill: "both" });
       finish = () => {
         clearTurn();
-        paint(state);
+        paint(state, labels);
         previous = state;
       };
       spin.onfinish = finish;
     } catch {
       clearTurn();
-      paint(state);
+      paint(state, labels);
       previous = state;
     }
   }
+  function update(state, { labels = options.labels, ...timing } = {}) {
+    cancelInteraction();
+    cancelDemo();
+    shownLabels = labels;
+    present(state, { labels, ...timing });
+  }
+  function highlight(move) {
+    const spec = singleMove(move, size);
+    for (const part of cells) {
+      part.cell.classList.toggle("rb-hint-target", Boolean(spec && inLayer(part, spec, size)));
+    }
+  }
+  function previewMove(move) {
+    const spec = singleMove(move, size);
+    if (!spec || motion?.matches || typeof scene.animate !== "function") return false;
+    cancelInteraction();
+    finishTurn();
+    const before = previous;
+    present(applyMoves(before, spec.token, size), { labels: shownLabels, move: spec.token });
+    demonstration = before;
+    demoTimer = setTimeout(cancelDemo, 900);
+    return true;
+  }
+
+  function dragCue(candidate, x, y) {
+    if (!canDragTurn) return;
+    const move = candidate?.move || "";
+    if ((root.dataset.rbDragMove || "") !== move) {
+      const spec = singleMove(move, size);
+      for (const part of cells) {
+        part.cell.classList.toggle("rb-gesture-target", Boolean(spec && inLayer(part, spec, size)));
+      }
+      if (move) root.dataset.rbDragMove = move;
+      else delete root.dataset.rbDragMove;
+      dragBadge.textContent = move;
+      dragStatus.textContent = move ? "Nước " + move + ". Thả để xoay. Esc để hủy." : "";
+      options.onTurnPreview?.(move);
+    }
+    dragArrow.hidden = dragBadge.hidden = !candidate;
+    if (!candidate) return;
+    const bounds = root.getBoundingClientRect();
+    const clamp = (value, maximum) => Math.max(18, Math.min(maximum - 18, value));
+    dragArrow.style.left = clamp(x - bounds.left + candidate.x * 20, bounds.width) + "px";
+    dragArrow.style.top = clamp(y - bounds.top + candidate.y * 20, bounds.height) + "px";
+    dragArrow.style.transform = "translate(-50%, -50%) rotate(" + Math.atan2(candidate.y, candidate.x) + "rad)";
+  }
+
+  function cancelInteraction() {
+    if (!pointer) return;
+    const id = pointer.id;
+    pointer = null;
+    if (root.hasPointerCapture?.(id)) root.releasePointerCapture(id);
+    root.style.cursor = interaction === "turn" ? "crosshair" : "grab";
+    dragCue(null);
+  }
+  function setInteraction(mode) {
+    cancelInteraction();
+    cancelDemo();
+    interaction = mode === "turn" && canDragTurn ? "turn" : "observe";
+    if (!canDragTurn) return;
+    root.dataset.rbInteraction = interaction;
+    root.style.cursor = interaction === "turn" ? "crosshair" : "grab";
+    for (const part of cells) {
+      if (!part.normal) continue;
+      part.slot.style.pointerEvents = interaction === "turn" ? "auto" : "";
+      part.slot.style.touchAction = interaction === "turn" ? "none" : "";
+    }
+    root.setAttribute("aria-description", interaction === "turn"
+      ? "Kéo trên một miếng dán để xoay lớp. Bấm Esc để hủy."
+      : "Kéo hoặc dùng phím mũi tên để quan sát các mặt.");
+  }
+  function turnCandidate(event) {
+    const { part, x, y } = pointer;
+    return stickerDragTurn({
+      point: part.point, normal: part.normal, surface: part.surface,
+      pitch, yaw, size, unit: scene.offsetWidth / size
+    }, event.clientX - x, event.clientY - y);
+  }
   root.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (event.button !== 0 || event.isPrimary === false || pointer) return;
+    if (demonstration !== null) {
+      cancelDemo();
+      if (interaction === "turn") return;
+    }
+    const part = interaction === "turn" && pickedSlots.get(event.target.closest(".rubik-3d-slot, .rubik-mirror-slot"));
+    if (interaction === "turn" && (!part || finish)) return;
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, part };
     root.setPointerCapture(event.pointerId);
-    root.style.cursor = "grabbing";
+    if (part) root.focus({ preventScroll: true });
+    else root.style.cursor = "grabbing";
   });
   root.addEventListener("pointermove", (event) => {
     if (pointer?.id !== event.pointerId) return;
+    if (pointer.part) {
+      dragCue(turnCandidate(event), event.clientX, event.clientY);
+      return;
+    }
     yaw += (event.clientX - pointer.x) * 0.6;
     pitch = Math.max(-80, Math.min(80, pitch - (event.clientY - pointer.y) * 0.6));
     pointer.x = event.clientX;
@@ -620,15 +772,24 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
   });
   function release(event) {
     if (pointer?.id !== event.pointerId) return;
-    pointer = null;
-    root.style.cursor = "grab";
+    const move = event.type === "pointerup" && pointer.part && turnCandidate(event)?.move;
+    cancelInteraction();
+    if (move) options.onTurn(move);
   }
   root.addEventListener("pointerup", release);
   root.addEventListener("pointercancel", release);
   root.addEventListener("lostpointercapture", release);
   root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (pointer || demonstration !== null)) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelInteraction();
+      cancelDemo();
+      return;
+    }
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
     event.preventDefault();
+    cancelInteraction();
     if (event.key === "Home") resetCamera();
     if (event.key === "ArrowLeft") yaw -= 12;
     if (event.key === "ArrowRight") yaw += 12;
@@ -636,23 +797,27 @@ export function renderCube3D(container, initial, size = 3, options = {}) {
     if (event.key === "ArrowDown") pitch = Math.min(80, pitch + 12);
     camera();
   });
-  container.replaceChildren(root);
+  container.replaceChildren(root, ...(dragStatus ? [dragStatus] : []));
   resize();
   camera();
   update(initial);
+  if (canDragTurn) setInteraction("observe");
   return {
-    update, resetCamera, finishTurn,
+    update, resetCamera, finishTurn, setInteraction, cancelInteraction, highlight, previewMove,
     getCamera: () => [pitch, yaw],
     destroy() {
       observer?.disconnect();
       motion?.removeEventListener?.("change", onMotionChange);
+      cancelInteraction();
+      cancelDemo();
       clearTurn();
+      dragStatus?.remove();
       root.remove();
     }
   };
 }
 
-function createMirrorSlots(scene) {
+function createMirrorSlots(scene, stickers) {
   const cells = [];
   [...mirrorPieces.values()].forEach(({ point, surfaces }, pieceIndex) => {
     for (const face of FACE_ORDER) {
@@ -669,7 +834,13 @@ function createMirrorSlots(scene) {
       });
       slot.append(cell);
       scene.append(slot);
-      cells.push({ slot, cell, face, point, pieceIndex, stickerIndex });
+      const sticker = stickers[stickerIndex];
+      if (sticker) {
+        slot.dataset.rbStickerFace = face;
+        slot.dataset.rbStickerRow = sticker.row;
+        slot.dataset.rbStickerColumn = sticker.column;
+      }
+      cells.push({ slot, cell, face, point, pieceIndex, stickerIndex, normal: sticker?.normal });
     }
   });
   return cells;
@@ -678,12 +849,14 @@ function createMirrorSlots(scene) {
 function paintMirrorSlots(cells, state, labels) {
   const parts = mirrorBounds(state);
   const length = (units) => spanLength(units.toFixed(4), "var(--rubik-sticker-size)");
-  for (const { slot, cell, face, pieceIndex, stickerIndex } of cells) {
+  for (const part of cells) {
+    const { slot, cell, face, pieceIndex, stickerIndex } = part;
     const { low, high } = parts[pieceIndex];
     const [axis, sign] = FACES[face];
     const [horizontal, , vertical] = FACE_SPANS[face];
     const center = low.map((edge, i) => (edge + high[i]) / 2);
     center[axis] = sign > 0 ? high[axis] : low[axis];
+    part.surface = center;
     slot.style.width = length(high[horizontal] - low[horizontal]);
     slot.style.height = length(high[vertical] - low[vertical]);
     slot.style.transform = "translate(-50%,-50%) translate3d(" +

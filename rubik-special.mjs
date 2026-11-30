@@ -1,4 +1,5 @@
-import { createAutoPlayback, createLoopControl, createSpeedControl, createStepTimeline, createTurnGuide, turnTiming } from "./rubik-playback.mjs?v=2";
+import { createAutoPlayback, createLoopControl, createSpeedControl, createStepTimeline, createTurnGuide, turnTiming } from "./rubik-playback.mjs?v=3";
+import { createPracticeControls, createPracticeRoute } from "./rubik-guidance.mjs?v=1";
 
 const SPECIAL_MOVES = {
   pyraminx: ["U", "R", "L", "B", "u", "r", "l", "b", "U'", "R'", "L'", "B'", "u'", "r'", "l'", "b'"],
@@ -223,6 +224,25 @@ export function describeSpecialMove(puzzle, move) {
   return "Thực hiện nước " + move + " trên " + NAMES[puzzle] + ".";
 }
 
+function focusSpecialMove(puzzle, move) {
+  if (puzzle === "square1") {
+    if (move === "/") return "Quan sát hai đường cắt thẳng ở tầng trên và tầng dưới.";
+    const angles = /^\((-?\d+),\s*(-?\d+)\)$/.exec(move);
+    if (angles) {
+      if (Number(angles[1]) && Number(angles[2])) return "Quan sát cả hai tầng của khối.";
+      return Number(angles[1]) ? "Quan sát tầng trên của khối." : "Quan sát tầng dưới của khối.";
+    }
+  }
+  if (puzzle === "clock") {
+    if (/^y2'?$/u.test(move)) return "Quan sát các kim trên mặt đối diện.";
+    const dial = /^([A-Z]+)\d+[+-]$/u.exec(move);
+    if (dial) return "Quan sát nhóm kim " + dial[1] + " ở mặt trước.";
+  }
+  const face = move[0]?.toUpperCase();
+  if (puzzle === "pyraminx" && /^[a-z]/u.test(move)) return "Quan sát chóp " + face + ".";
+  return "Quan sát các viên thuộc lớp " + (face || "được đánh dấu") + ".";
+}
+
 export function movingStickerMask(model, pattern, move) {
   try {
     const { transformationData } = model.moveToTransformation(move);
@@ -245,7 +265,8 @@ export function movingStickerMask(model, pattern, move) {
 }
 
 export function mountSpecialPuzzle(host, {
-  puzzle, setup = "", algorithm = "", free = false, twoD = false, goalAlgorithm, onGoal
+  puzzle, setup = "", algorithm = "", free = false, twoD = false, goalAlgorithm, onGoal,
+  guided, onHint, savedLoop, onSaveLoop
 } = {}) {
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
@@ -265,12 +286,13 @@ export function mountSpecialPuzzle(host, {
   let revision = 0;
   let play;
   let finishTurn = () => {};
+  let guidance;
 
   function stop() {
     playback?.stop();
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { stop(); finishTurn(); }
+    if (document.hidden) { stop(); finishTurn(); guidance?.closeDemo(); }
   }, { signal });
 
   async function mount() {
@@ -285,7 +307,13 @@ export function mountSpecialPuzzle(host, {
     let patterns = [initial];
     for (const move of moves) patterns.push(applyPuzzle(patterns.at(-1), [move], puzzle));
     const goalMoves = free && goalAlgorithm != null ? notationMoves(Alg, goalAlgorithm) : [];
-    const goal = free && goalAlgorithm != null ? applyPuzzle(initial, goalMoves, puzzle) : null;
+    const config = guided === true ? {} : guided || {};
+    const practice = guided && goalMoves.length ? createPracticeRoute(initial, goalMoves,
+      (pattern, move) => applyPuzzle(pattern, [move], puzzle),
+      (pattern, checkpoint) => pattern.isIdentical(checkpoint), config.criterion) : null;
+    const goal = practice?.target ?? (free && goalAlgorithm != null ? applyPuzzle(initial, goalMoves, puzzle) : null);
+    let checkpoints = [{ step: 0, aligned: true }];
+    let lastGuidedIndex;
     let reachedGoal = false;
     let index = 0;
     let speed = 1;
@@ -304,11 +332,12 @@ export function mountSpecialPuzzle(host, {
       viewerHost.append(player);
     }
 
-    async function syncTwisty(previous, move = "") {
+    async function syncTwisty(previous, move = "", cue = "") {
       cancelAnimationFrame(frame);
       const token = ++revision;
       const destination = index;
-      const mask = move && !show2D ? movingStickerMask(model, patterns[previous], move) : null;
+      const maskMove = move || cue;
+      const mask = maskMove && !show2D ? movingStickerMask(model, patterns[previous], maskMove) : null;
       delete viewerHost.dataset.turnPhase;
       player.experimentalStickeringMaskOrbits = null;
       if (synced !== moves) {
@@ -354,7 +383,12 @@ export function mountSpecialPuzzle(host, {
       if (volume) volume.finishTurn();
       else void syncTwisty(index);
     };
-    motion?.addEventListener?.("change", () => { if (motion.matches) finishTurn(); }, { signal });
+    motion?.addEventListener?.("change", () => {
+      if (motion.matches) {
+        finishTurn();
+        guidance?.closeDemo();
+      }
+    }, { signal });
 
     const actions = document.createElement("div");
     actions.className = "rb-controls rb-player-controls";
@@ -375,11 +409,59 @@ export function mountSpecialPuzzle(host, {
       }
     });
     const timeline = !free && createStepTimeline(moves, seek, signal);
-    const loop = playback && createLoopControl(moves, playback.setLoopStart, signal);
+    const loop = playback && createLoopControl(moves, playback.setLoopStart, signal, { savedLoop, onSaveLoop });
     const hint = document.createElement("p");
     hint.className = "rb-note";
 
+    function invert(move) {
+      return notationMoves(Alg, Alg.fromString(move).invert().toString())[0];
+    }
+
+    function showReplica(host, pattern, setupNotation, move) {
+      if (native) {
+        const replica = native.mountVariantVolume(host, puzzle, pattern);
+        if (move) replica.update(applyPuzzle(pattern, [move], puzzle), { move, ...turnTiming(speed) });
+        return () => replica.destroy();
+      }
+      const replicaLifecycle = new AbortController();
+      const replica = createTwistyViewer(TwistyPlayer, { puzzle, setup: setupNotation.join(" "), isFlat: () => show2D,
+        signal: replicaLifecycle.signal });
+      replica.style.width = "100%";
+      replica.style.height = "clamp(8rem,42vw,15rem)";
+      host.replaceChildren(replica);
+      if (move) {
+        replica.alg = move;
+        if (motion?.matches) replica.jumpToEnd();
+        else replica.play();
+      }
+      return () => { replicaLifecycle.abort(); replica.pause(); replica.remove(); };
+    }
+
+    if (practice) guidance = createPracticeControls({
+      guide: practice, config, signal, onHint,
+      getMove(location) {
+        return location.aligned ? goalMoves[location.step] : moves[index - 1] ? invert(moves[index - 1]) : "";
+      },
+      describe: (move) => describeSpecialMove(puzzle, move),
+      focusMove: (move) => focusSpecialMove(puzzle, move),
+      highlight(move) {
+        if (volume) volume.update(patterns[index], { move, duration: 0 });
+        else void syncTwisty(index, "", move);
+      },
+      preview(move, host) {
+        return showReplica(host, patterns[index], setupMoves.concat(moves.slice(0, index)), move);
+      },
+      showTarget(host) {
+        return showReplica(host, practice.target, setupMoves.concat(goalMoves));
+      }
+    });
+
     function refresh(previous = index, move) {
+      const location = checkpoints[index];
+      const matches = goal && index > 0 && patterns[index].isIdentical(goal);
+      const meetsGoal = matches && (!practice?.strict || location.aligned && location.step === goalMoves.length);
+      guidance?.step(location, Boolean(meetsGoal), lastGuidedIndex !== index);
+      lastGuidedIndex = index;
       if (volume) volume.update(patterns[index], { move, ...turnTiming(speed) });
       else void syncTwisty(previous, move);
       back.disabled = index === 0;
@@ -390,13 +472,12 @@ export function mountSpecialPuzzle(host, {
         free ? "Chọn một nước xoay để thực hành." : "Chọn một ký hiệu hoặc nút Tiến để xem nước đầu tiên.");
       timeline?.select?.(index);
 
-      const meetsGoal = goal && patterns[index].isIdentical(goal);
       if (meetsGoal) status.textContent = "Đã hoàn thành mục tiêu.";
       else if (free) status.textContent = patterns[index].isIdentical(solved)
         ? "Khối đã về trạng thái giải." : index + " nước đã xoay.";
       else status.textContent = index + "/" + moves.length + " nước" +
         (index ? " · " + moves[index - 1] : "");
-      if (meetsGoal && !reachedGoal && index > 0) {
+      if (meetsGoal && !reachedGoal) {
         reachedGoal = true;
         onGoal?.();
       }
@@ -411,8 +492,7 @@ export function mountSpecialPuzzle(host, {
     function advance(delta) {
       stop();
       const previous = index;
-      const move = delta > 0 ? moves[index]
-        : notationMoves(Alg, Alg.fromString(moves[index - 1]).invert().toString())[0];
+      const move = delta > 0 ? moves[index] : invert(moves[index - 1]);
       index += delta;
       refresh(previous, move);
     }
@@ -425,6 +505,8 @@ export function mountSpecialPuzzle(host, {
       if (free) {
         moves = [];
         patterns = [initial];
+        checkpoints = [{ step: 0, aligned: true }];
+        lastGuidedIndex = undefined;
       }
       seek(0);
     }, signal);
@@ -483,6 +565,7 @@ export function mountSpecialPuzzle(host, {
             const nextPattern = applyPuzzle(patterns[index], [notation], puzzle);
             moves = moves.slice(0, index).concat(notation);
             patterns = patterns.slice(0, index + 1).concat(nextPattern);
+            if (practice) checkpoints = checkpoints.slice(0, index + 1).concat(practice.checkpoint(nextPattern, checkpoints[index]));
           } catch (error) {
             status.textContent = error?.message?.startsWith("Hai tầng") ? error.message : "Nước xoay này chưa thực hiện được.";
             return;
@@ -494,7 +577,7 @@ export function mountSpecialPuzzle(host, {
         keys.append(move);
       }
     }
-    host.replaceChildren(viewerHost, actions, guide.guide, ...(timeline ? [timeline.timeline] : []),
+    host.replaceChildren(viewerHost, actions, guide.guide, ...(guidance ? [guidance.root] : []), ...(timeline ? [timeline.timeline] : []),
       ...(loop ? [loop.panel] : []), ...(settings.children.length ? [settings] : []), hint, ...(keys ? [keys] : []), status);
     if (native) volume = native.mountVariantVolume(viewerHost, puzzle, initial);
     updateViewHelp();
@@ -508,6 +591,7 @@ export function mountSpecialPuzzle(host, {
     lifecycle.abort();
     stop();
     cancelAnimationFrame(frame);
+    guidance?.destroy();
     volume?.destroy();
     player?.remove();
   };

@@ -855,7 +855,7 @@ async function tablet(browser) {
   }
 }
 
-async function chromiumZoom() {
+async function chromiumZoom(runLayout = compactLayout) {
   const temporary = fs.realpathSync(os.tmpdir());
   const profile = fs.mkdtempSync(path.join(temporary, "hh-rubik-qa-zoom-"));
   let context;
@@ -870,7 +870,7 @@ async function chromiumZoom() {
     await options.evaluate(() => chrome.settingsPrivate.setDefaultZoom(2));
     await options.close();
     await isolateRequests(context);
-    await compactLayout(context, "zoom-200");
+    await runLayout(context, "zoom-200");
     const page = context.pages().at(-1);
     const zoomedRatio = await page.evaluate(() => devicePixelRatio);
     assert.equal(Math.round(100 * zoomedRatio / nativeRatio), 200, "use browser zoom, not a narrowed window alone");
@@ -946,8 +946,255 @@ async function checkReviewAndLoops(browser, mobile) {
   }
 }
 
+const coachLesson = "/rubik/hoc/notation";
+const coachPlayer = "[data-rb-step-player]";
+const coachStage = ".rubik-cube-stage";
+const rightSticker = "[data-rb-sticker-face='F'][data-rb-sticker-row='1'][data-rb-sticker-column='2']";
+
+async function openCoach(context) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(20000);
+  await page.goto(site(coachLesson + "?step=exercise"), { waitUntil: "domcontentloaded" });
+  await guest(page);
+  await page.locator(coachPlayer + " " + coachStage).waitFor();
+  return { page, errors };
+}
+
+async function visibleCenter(locator) {
+  await locator.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const bounds = await locator.boundingBox();
+  assert.ok(bounds && bounds.width > 0 && bounds.height > 0, "visible movement target");
+  const x = Math.round(bounds.x + bounds.width / 2);
+  const y = Math.round(bounds.y + bounds.height / 2);
+  assert.ok(await locator.evaluate((node, point) => node.contains(document.elementFromPoint(point.x, point.y)), { x, y }),
+    "physical pointer starts over the selected sticker");
+  return { x, y };
+}
+
+async function moveLayer(page, mobile, { cancel = false, pause = 0, distance = 60 } = {}) {
+  const player = page.locator(coachPlayer);
+  const stage = player.locator(coachStage);
+  const { x, y } = await visibleCenter(stage.locator(rightSticker));
+  const follow = [4, Math.round(distance / 2), distance];
+  const touch = mobile ? await page.context().newCDPSession(page) : null;
+  let pointer = false;
+  try {
+    if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    }
+    pointer = true;
+    for (const offset of follow) {
+      if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + offset }] });
+      else await page.mouse.move(x, y + offset, { steps: 3 });
+    }
+    if (distance > 10) {
+      assert.equal(await stage.getAttribute("data-rb-drag-move"), "R'", "right-column downward gesture previews R'");
+      await stage.locator(".rubik-drag-arrow").waitFor();
+      assert.ok(await stage.locator(".rb-gesture-target").count() > 0, "turning layer feedback");
+    } else assert.equal(await stage.getAttribute("data-rb-drag-move"), null, "short press has no candidate");
+    if (pause) await page.waitForTimeout(pause);
+    if (cancel && !touch) {
+      await page.keyboard.press("Escape");
+      assert.equal(await stage.getAttribute("data-rb-drag-move"), null, "Esc clears preview before release");
+    }
+    if (touch) await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
+    else await page.mouse.up();
+    pointer = false;
+  } finally {
+    if (pointer && touch) await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }).catch(() => {});
+    if (pointer && !touch) await page.mouse.up().catch(() => {});
+    if (touch) await touch.detach();
+  }
+}
+
+function cubeSignature(stage) {
+  return stage.locator("[data-rb-sticker-face]").evaluateAll((slots) => slots.map((slot) => {
+    const { rbStickerFace, rbStickerRow, rbStickerColumn } = slot.dataset;
+    return rbStickerFace + rbStickerRow + rbStickerColumn + ":" + slot.querySelector(".rubik-cube-cell")?.dataset.color;
+  }).sort().join(" "));
+}
+
+async function frameCoach(stage) {
+  await stage.evaluate((node) => {
+    node.scrollIntoView({ block: "center", behavior: "instant" });
+    const minimum = window.innerWidth <= 430 ? 100 : 150;
+    const shift = node.getBoundingClientRect().top - minimum;
+    if (shift <= 0) return;
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (/auto|scroll|overlay/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight) {
+        parent.scrollBy({ top: shift, behavior: "instant" });
+        return;
+      }
+    }
+    window.scrollBy({ top: shift, behavior: "instant" });
+  });
+}
+
+async function coachExercise(page, mobile, { screenshot, record = false } = {}) {
+  const player = page.locator(coachPlayer);
+  const stage = player.locator(coachStage);
+  const guide = player.locator("[data-rb-guidance-status]");
+  const initial = await cubeSignature(stage);
+  assert.equal(await stage.locator(".rubik-cube-cell").count(), 54);
+  await dragCube(page, stage, stage.locator(".rubik-cube-volume"), mobile);
+  assert.equal(await cubeSignature(stage), initial, "orbit keeps every sticker's color");
+  await player.locator("[data-player='camera']").click();
+  await player.locator('[data-move="U"]').click();
+  await guide.locator("xpath=self::*[@data-state='off-track']").waitFor();
+  await player.locator("[data-player='back']").click();
+  await guide.locator("xpath=self::*[@data-state='aligned']").waitFor();
+  await page.waitForFunction((node) => !node.dataset.turnPhase, await stage.elementHandle());
+  assert.equal(await cubeSignature(stage), initial, "Hoàn tác restores the initial position");
+
+  const target = player.locator("[data-player='target']");
+  await target.click();
+  await player.locator("[data-rb-target-preview] .rb-net").waitFor();
+  await target.click();
+  await player.locator("[data-rb-input-mode='turn']").click();
+  await player.locator("[data-player='hint']").click();
+  await player.locator(".rb-guidance[data-hint-level='1']").waitFor();
+  assert.ok(await stage.locator(".rb-hint-target").count() > 0, "level 1 highlights the relevant layer");
+  if (screenshot || record) await frameCoach(stage);
+  if (screenshot) {
+    await noOverflow(page);
+    await page.screenshot({ path: path.join(output, screenshot + ".png") });
+  }
+  if (record) await page.waitForTimeout(600);
+  await player.locator("[data-player='hint']").click();
+  await player.locator(".rb-guidance[data-hint-level='2']").waitFor();
+  if (record) await page.waitForTimeout(500);
+  await player.locator("[data-player='hint']").click();
+  await player.locator(".rb-guidance[data-hint-level='3']").waitFor();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).lessonHints["notation--exercise"] === 3);
+  await page.waitForTimeout(1100);
+  assert.equal(await cubeSignature(stage), initial, "animated hint returns to the same canonical cube");
+
+  if (!record) {
+    await moveLayer(page, mobile, { distance: 5 });
+    assert.equal(await cubeSignature(stage), initial);
+    await moveLayer(page, mobile, { cancel: true });
+    assert.equal(await cubeSignature(stage), initial, "canceled layer drag is not committed");
+  }
+  await moveLayer(page, mobile, { pause: record ? 650 : 0 });
+  await guide.locator("xpath=self::*[@data-state='done']").waitFor();
+  await page.locator("[data-rb-step-passed]").waitFor();
+  assert.equal(await page.locator("[data-rb-complete]").getAttribute("aria-pressed"), "true");
+  await page.waitForFunction((node) => !node.dataset.turnPhase, await stage.elementHandle());
+  assert.notEqual(await cubeSignature(stage), initial, "full gesture changed the physical cube once");
+  await noOverflow(page);
+  if (record) await page.waitForTimeout(1000);
+}
+
+async function coachStudies(page, mobile) {
+  await go(page, "/rubik/hoc?puzzle=3x3x3", ".rb-stage-card");
+  assert.equal(await page.locator(".rb-stage-card").count(), 5);
+  await go(page, coachLesson, coachPlayer + " [data-player='hint']");
+  await page.getByText("Lần trước đã dùng gợi ý mức 3", {exact:false}).waitFor();
+  const step = page.locator("[data-rb-step-practice]").last();
+  const index = await step.getAttribute("data-rb-step-practice");
+  await step.click();
+  await go(page, "/rubik", ".rb-hero");
+  await go(page, coachLesson, "[data-rb-step-practice][aria-pressed='true']");
+  assert.equal(await page.locator("[data-rb-step-practice][aria-pressed='true']").getAttribute("data-rb-step-practice"), index);
+
+  await go(page, "/rubik/hoc/white-cross", "[data-rb-step-practice='0']");
+  await page.locator("[data-rb-step-practice='0']").click();
+  const player = page.locator(coachPlayer);
+  for (const face of ["F", "F"]) await player.locator('[data-move="' + face + '"]').click();
+  await page.locator("[data-rb-step-passed]").waitFor();
+  await go(page, "/rubik/hoc/4x4-reduction?step=exercise", coachPlayer + " " + coachStage);
+  assert.equal(await page.locator(coachPlayer + " .rubik-cube-cell").count(), 96);
+  await page.locator(coachPlayer + ' [data-move="2R\'"]').click();
+  await page.locator("[data-rb-step-passed]").waitFor();
+  if (!mobile) {
+    await go(page, "/rubik/hoc/square1-align-cut?step=exercise", coachPlayer + " [data-player='hint']");
+    await page.locator(coachPlayer + " [data-player='hint']").click();
+    await page.locator(coachPlayer + " .rb-guidance[data-hint-level='1']").waitFor();
+    await page.getByRole("button", { name: "(-1,0)", exact: true }).click();
+    await page.getByRole("button", { name: "/", exact: true }).click();
+    await page.locator("[data-rb-step-passed]").waitFor();
+  }
+  await noOverflow(page);
+}
+
+async function coachPlanAndLoop(page) {
+  await go(page, "/rubik/cong-thuc/oll-27", ".rb-loop summary");
+  const player = page.locator("[data-rb-case-player]");
+  await player.locator(".rb-loop summary").click();
+  await player.locator("[data-rb-loop-start]").selectOption("2");
+  await player.locator("[data-rb-loop-end]").selectOption("3");
+  await player.locator("[data-rb-loop-save]").click();
+  await page.locator("[data-rb-favorite]").click();
+  await go(page, "/rubik/luyen-tap?puzzle=3x3x3", "[data-rb-review-plan]");
+  const form = page.locator("[data-rb-review-plan]");
+  assert.deepEqual(await form.locator("[name=queue] option").evaluateAll((options) => options.map((option) => option.value)),
+    ["due", "misses", "skips", "favorite"]);
+  await form.locator("[name=queue]").selectOption("favorite");
+  await form.locator("[name=count]").selectOption("3");
+  await form.getByRole("button", { name: "Bắt đầu buổi ôn" }).click();
+  await page.locator("[data-rb-session-case='oll-27']").waitFor();
+  await page.getByRole("button", { name: "OLL 27", exact: true }).click();
+  await page.locator("[data-trainer-feedback][data-result='correct']").waitFor();
+  await go(page, "/rubik/tien-trinh", "[data-rb-practice-chart]");
+  const graph = page.locator("[data-rb-practice-chart]");
+  assert.match(await graph.locator("[data-rb-chart-total]").textContent(), /1 lượt · 100%/);
+  await graph.locator("[data-rb-chart-puzzle]").selectOption("2x2x2");
+  assert.match(await graph.locator("[data-rb-chart-total]").textContent(), /Chưa có lượt luyện/);
+  await page.getByRole("link", { name: "Luyện đoạn", exact: true }).click();
+  await player.locator(".rb-loop[data-rb-loop-active]").waitFor();
+  assert.equal(await player.locator("[data-rb-loop-start]").inputValue(), "2");
+  assert.equal(await player.locator("[data-rb-loop-end]").inputValue(), "3");
+  await noOverflow(page);
+}
+
+async function coachViewport(browser, width, { mobile = false, comprehensive = false, record = false } = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height: mobile ? 812 : 960 }, hasTouch: mobile, isMobile: mobile,
+    reducedMotion: mobile ? "reduce" : "no-preference", serviceWorkers: "block",
+    ...(record ? { recordVideo: { dir: path.join(output, "recordings"), size: { width:1280,height:960 } } } : {})
+  });
+  let video;
+  try {
+    await isolateRequests(context);
+    const { page, errors } = await openCoach(context);
+    if (record) video = page.video();
+    await coachExercise(page, mobile, { screenshot: record ? undefined : "huong-dan-" + width, record });
+    if (comprehensive) {
+      await coachStudies(page, mobile);
+      await coachPlanAndLoop(page);
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS Rubik guided " + width + "px" + (mobile ? " touch/reduced motion" : ""));
+  } finally { await context.close(); }
+  if (video) {
+    await video.saveAs(path.join(output, "keo-lop-va-goi-y.webm"));
+    await video.delete();
+  }
+}
+
+async function coachZoom(context) {
+  const { page, errors } = await openCoach(context);
+  await coachExercise(page, false, { screenshot:"huong-dan-zoom-200" });
+  assert.deepEqual(errors, []);
+}
+
 (async () => {
   const browser = await chromium.launch(browserOptions);
+  if (["coach", "coach-capture"].includes(process.env.HH_QA_MODE)) {
+    const capturesOnly = process.env.HH_QA_MODE === "coach-capture";
+    try {
+      await coachViewport(browser, 1440, { comprehensive: !capturesOnly });
+      await coachViewport(browser, 375, { mobile: true, comprehensive: !capturesOnly });
+      if (!capturesOnly) await coachViewport(browser, 820, { mobile: true });
+      if (process.env.HH_QA_VIDEO) await coachViewport(browser, 1280, { record: true });
+    } finally { await browser.close(); }
+    if (!capturesOnly) await chromiumZoom(coachZoom);
+    return;
+  }
   try {
     if (process.env.HH_QA_MODE !== "review") {
       await check(browser, false);

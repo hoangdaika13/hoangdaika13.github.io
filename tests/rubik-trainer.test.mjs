@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickPracticeCase, practiceChoices, reviewSessionCases } from "../rubik-trainer.mjs";
+import { pickPracticeCase, practiceChoices, reviewSessionCases, reviewSessionPlan } from "../rubik-trainer.mjs";
 import { describeCubeMove, whiteBottomState } from "../rubik-player.mjs";
 import { applyMoves, solvedFaces } from "../rubik-engine.mjs";
 
@@ -45,4 +45,35 @@ test("a review session fixes an ordered set of at most five due and unseen cases
   };
   assert.deepEqual(reviewSessionCases(pool, reviews, 100), ["early", "late", "unseen", "favorite", "new"]);
   assert.deepEqual(reviewSessionCases(pool.slice(0, 4), reviews, 0), ["unseen"]);
+});
+
+test("specialized queues choose only eligible entries and explain their priority", () => {
+  const day = 86_400_000;
+  const now = 50 * day;
+  const pool = ["recent", "old", "graded", "future", "many", "wrong", "old-profile", "favorite", "unseen", "wrong"].map((id) => ({ id }));
+  const reviews = {
+    recent: { lastSkipped: now - day },
+    old: { lastSkipped: now - 31 * day },
+    graded: { lastSkipped: now - day, last: now },
+    future: { lastSkipped: now + day },
+    many: { wrong: 3, lastWrong: now - 3 * day },
+    wrong: { wrong: 1, lastWrong: now - day, due: now - day, favorite: true },
+    "old-profile": { wrong: 1, last: now - 2 * day, due: now + day },
+    favorite: { favorite: true }
+  };
+  const plan = (kind) => reviewSessionPlan(pool, reviews, { kind, count: 3, now });
+  assert.deepEqual(plan("misses"), [{ id: "many", reason: "misses" }, { id: "wrong", reason: "misses" }, { id: "old-profile", reason: "misses" }]);
+  assert.deepEqual(plan("skips"), [{ id: "recent", reason: "skips" }]);
+  assert.deepEqual(plan("favorite"), [{ id: "wrong", reason: "favorite" }, { id: "favorite", reason: "favorite" }]);
+  assert.deepEqual(plan("due"), [{ id: "wrong", reason: "due" }, { id: "recent", reason: "new" }, { id: "old", reason: "new" }]);
+  assert.deepEqual(reviewSessionPlan([{ id: "unseen" }], {}, { kind: "favorite", now }), []);
+});
+
+test("review session plans accept configured counts and remove duplicate case IDs", () => {
+  const cases = Array.from({ length: 17 }, (_, index) => ({ id: "case-" + index }));
+  const pool = [cases[0], ...cases, cases[1]];
+  for (const [count, expected] of [[undefined, 5], [3, 3], ["10", 10], [15, 15], [6, 5], [40, 5]]) {
+    const selected = reviewSessionPlan(pool, {}, { count });
+    assert.deepEqual(selected.map(({ id }) => id), cases.slice(0, expected).map(({ id }) => id));
+  }
 });

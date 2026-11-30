@@ -1,8 +1,8 @@
-import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS } from "./rubik-lessons.mjs?v=3";
-import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=4";
-import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=5";
+import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS, BEGINNER_STAGES } from "./rubik-lessons.mjs?v=4";
+import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=5";
+import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=6";
 import { CASE_CLIPS, SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
-import { changeReview, isReviewDue, loadProgress } from "./rubik-progress.mjs?v=3";
+import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=4";
 
 const NAV = [
   ["", "Tổng quan"], ["hoc", "Bắt đầu học"], ["cong-thuc", "Thư viện công thức"],
@@ -23,8 +23,11 @@ const sections = {
 };
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const search = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d").replace(/’/g, "'").trim();
-const bootPlayer = () => import("./rubik-player.mjs?v=5");
+const bootPlayer = () => import("./rubik-player.mjs?v=6");
 const lessonPath = (id) => "/rubik/hoc/" + encodeURIComponent(id);
+const canPractice = (part) => typeof part?.setup === "string" && Boolean(part.algorithm);
+const savedStepKey = (lesson, index) => lesson + "--" + (index < 0 ? "exercise" : index);
+const exercisePath = (id) => lessonPath(id) + "?step=exercise";
 const casePath = (id) => "/rubik/cong-thuc/" + encodeURIComponent(id);
 const puzzleName = (id) => puzzleById.get(id)?.name || id;
 const practicePath = (item, mode) => linkPuzzle("luyen-tap", item.puzzle) + "&case=" + encodeURIComponent(item.id) + (mode ? "&mode=" + mode : "");
@@ -137,12 +140,14 @@ function overview(container, context) {
     '<p class="rb-eyebrow">' + (last ? "Học tiếp" : "Bài học đầu tiên") + '</p><h3>' +
     esc(resume?.title || puzzleName(puzzle)) + '</h3><p>' +
     esc(resume?.objective || puzzleById.get(puzzle)?.description) + '</p>' +
+    (resume && context.value.lessonSteps?.[resume.id] ? '<p class="rb-note" data-rb-resume-step>' +
+      esc(lessonStepName(resume, context.value.lessonSteps[resume.id])) + '</p>' : '') +
     link(study, last ? "Học tiếp" : "Mở bài học") + '</article>' +
     '<article class="rb-panel rb-home-path"><p class="rb-eyebrow">Luyện công thức</p><h3>Buổi ôn nhanh</h3><p>' +
     (session ? "Tiếp tục ca " + (session.index + 1) + "/" + session.ids.length + "." :
       dueCount ? dueCount + " công thức đến hạn. Ưu tiên các ca cần ôn." : "Ôn tối đa năm công thức bằng cách nhận diện trạng thái 3D.") + '</p>' +
-    reviewLink(puzzle, session ? "Tiếp tục buổi ôn" : "Bắt đầu buổi ôn", session) +
-    '</article><article class="rb-panel rb-home-path"><p class="rb-eyebrow">Thực hành tự do</p><h3>Tự xoay và bấm giờ</h3><p>' +
+    '<div class="rb-controls">' + reviewLink(puzzle, session ? "Tiếp tục buổi ôn" : "Bắt đầu buổi ôn", session) +
+    (session ? "" : link(training, "Chọn nhóm và số ca")) + '</div></article><article class="rb-panel rb-home-path"><p class="rb-eyebrow">Thực hành tự do</p><h3>Tự xoay và bấm giờ</h3><p>' +
     'Luyện trên khối 3D hoặc ghi thời gian giải Rubik thật.</p><div class="rb-controls">' +
     link(linkPuzzle("mo-phong", puzzle), "Mở mô phỏng") + link(linkPuzzle("dong-ho", puzzle), "Mở đồng hồ") +
     '</div></article></div></section>';
@@ -156,6 +161,26 @@ function overview(container, context) {
   });
 }
 
+function lessonStepName(lesson, step) {
+  return step.index < 0 ? "Thực hành mục tiêu của bài" : (lesson.guide[step.index]?.title || "Xem lại bài");
+}
+
+function lessonStages(context) {
+  if (context.puzzle !== "3x3x3") return "";
+  return '<section class="rb-stack rb-stage-path" aria-labelledby="rb-stage-path-title"><h3 id="rb-stage-path-title">Lộ trình 3×3 từ đầu</h3><ol>' +
+    BEGINNER_STAGES.map((stage, index) => {
+      const lessons = stage.lessons.map((id) => lessonById.get(id));
+      const checked = lessons.filter((lesson) => context.value.lessons[lesson.id]).length;
+      const active = lessons.find((lesson) => lesson.id === context.value.last[context.puzzle] && !context.value.lessons[lesson.id]);
+      const current = active || lessons.find((lesson) => !context.value.lessons[lesson.id]) || lessons[0];
+      return '<li class="rb-panel rb-stage-card"><div class="rb-stage-card-title"><span aria-hidden="true">' + (index + 1) +
+        '</span><h4>' + esc(stage.title) + '</h4></div><p>' + esc(stage.outcome) + '</p>' +
+        '<span class="rb-note">' + checked + '/' + lessons.length + ' bài đã học</span><div class="rb-controls">' +
+        link(lessonPath(current.id), active ? "Học tiếp" : "Mở bài") +
+        link(exercisePath(stage.check), "Thử khối mẫu") + '</div></li>';
+    }).join("") + '</ol></section>';
+}
+
 function lessonList(container, context) {
   const items = LESSONS.filter((lesson) => lesson.puzzle === context.puzzle);
   const complete = items.filter((lesson) => context.value.lessons[lesson.id]).length;
@@ -163,7 +188,7 @@ function lessonList(container, context) {
     header("Bắt đầu học", puzzleById.get(context.puzzle)?.description) + selectPuzzle(context.puzzle) + '</div>' +
     (items.length ? '<div class="rb-panel rb-course-progress"><label for="rb-course-meter">' + complete + '/' + items.length +
       ' bài đã hoàn thành</label><progress id="rb-course-meter" value="' + complete + '" max="' + items.length + '"></progress></div>' : '') +
-    '<div class="rb-feature-grid rb-course-grid">' + items.map((lesson) => {
+    lessonStages(context) + '<div class="rb-feature-grid rb-course-grid">' + items.map((lesson) => {
       const done = Boolean(context.value.lessons[lesson.id]);
       const active = context.value.last[context.puzzle] === lesson.id && !done;
       return '<article class="rb-panel rb-course-card"><div class="rb-course-meta"><span class="rb-eyebrow">' + esc(lesson.level) + '</span>' +
@@ -221,7 +246,7 @@ function lessonPage(container, context, lesson) {
   const quiz = guide.find((item) => item.quiz)?.quiz;
   const visual = '<aside class="rb-panel rb-visual"><h3>Thực hành trên khối</h3><div class="rb-stack" data-rb-lesson-player></div>' +
     (lesson.exercise?.goal ? '<div class="rb-exercise"><h4>Tự luyện</h4><p>' + esc(lesson.exercise.goal) + '</p>' +
-      (lesson.exercise.setup != null ? '<button type="button" class="rb-btn" data-rb-exercise>Thử trên khối mô phỏng</button>' : "") + '</div>' : "") +
+      (canPractice(lesson.exercise) ? '<button type="button" class="rb-btn" data-rb-exercise>Thử trên khối mô phỏng</button>' : "") + '</div>' : "") +
     '</aside>';
   const media = lessonFigure(lesson.figure) + localClipBlock(lesson.localClip) + videoBlock(lesson.video, lesson.title);
   container.innerHTML = '<section class="rb-section">' + header(lesson.title, lesson.objective,
@@ -232,8 +257,10 @@ function lessonPage(container, context, lesson) {
     guide.map((part, i) => '<article class="rb-panel rb-lesson-step"><h3>' + esc(part.title) + '</h3><p>' + esc(part.text) + '</p>' +
       (part.algorithm ? '<code class="rb-notation">' + esc(part.algorithm) + '</code>' : "") +
       (part.comparison?.length ? '<div class="rb-comparisons" data-rb-compare="' + i + '"></div>' : "") +
-      (part.algorithm || part.setup != null ? '<button type="button" class="rb-btn" aria-pressed="false" data-rb-step="' + i + '">' +
-        (part.algorithm ? "Làm theo từng nước" : "Xem khối mẫu") + '</button>' : "") + '</article>'
+      (part.algorithm || part.setup != null ? '<div class="rb-controls rb-step-actions"><button type="button" class="rb-btn" aria-pressed="false" data-rb-step="' + i + '">' +
+        (part.algorithm ? "Làm theo từng nước" : "Xem khối mẫu") + '</button>' +
+        (canPractice(part) ? '<button type="button" class="rb-btn" data-rb-step-practice="' + i + '" aria-pressed="false">Tự luyện bước này</button>' : "") +
+        '</div>' : "") + '</article>'
     ).join("") +
     (lesson.mistake ? '<p class="rb-note"><strong>Lỗi thường gặp</strong> ' + esc(lesson.mistake) + '</p>' : "") +
     (quiz ? '<article class="rb-panel rb-quiz"><h3>' + esc(quiz.prompt) + '</h3><div class="rb-stack">' +
@@ -247,10 +274,26 @@ function lessonPage(container, context, lesson) {
     (context.value.lessons[lesson.id] ? "Đã học bài này" : "Đánh dấu đã học") + '</button>' +
     (next ? link(lessonPath(next.id), "Bài tiếp theo") : link(linkPuzzle("hoc", lesson.puzzle), "Về lộ trình")) + '</div></section>';
 
+  function markComplete() {
+    const button = container.querySelector("[data-rb-complete]");
+    if (!context.value.lessons[lesson.id]) button.classList.add("rb-lesson-finished");
+    context.value.lessons[lesson.id] = Date.now();
+    button.textContent = "Đã học bài này";
+    button.setAttribute("aria-pressed", "true");
+    return context.store.save();
+  }
+
   function showStep(part, free = false, index = -1) {
+    if (!part) return;
     const target = container.querySelector("[data-rb-lesson-player]");
-    for (const button of container.querySelectorAll("[data-rb-step]")) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.rbStep) === index));
+    const exercise = part === lesson.exercise;
+    if (index >= 0 || exercise) {
+      context.value.lessonSteps[lesson.id] = { index, mode: free ? "practice" : "watch" };
+      context.store.save();
+    }
+    for (const button of container.querySelectorAll("[data-rb-step], [data-rb-step-practice]")) {
+      const stepIndex = Number(button.dataset.rbStep ?? button.dataset.rbStepPractice);
+      button.setAttribute("aria-pressed", String(stepIndex === index && free === button.hasAttribute("data-rb-step-practice")));
     }
     context.inlinePlayer?.();
     context.inlinePlayer = undefined;
@@ -272,16 +315,49 @@ function lessonPage(container, context, lesson) {
             })) + '<figcaption>' + caption + '</figcaption></figure>';
           }).join("") + '</div></details>';
       }
+      const hintKey = savedStepKey(lesson.id, index);
+      const previousHint = free ? context.value.lessonHints[hintKey] || 0 : 0;
+      const criterion = part.criterion || (lesson.id === "notation" ? "sequence" : "target");
+      let usedHint = 0;
       target.innerHTML = '<h4>' + esc(part.title || (free ? "Tự luyện trên khối" : "Thử nước xoay")) + '</h4>' +
-        '<div data-rb-step-player></div>' + comparison;
+        (free && (part.goal || previousHint) ? '<div class="rb-lesson-criteria">' + (part.goal ? '<p>' + esc(part.goal) + '</p>' : '') +
+          (previousHint ? '<p class="rb-note">Lần trước đã dùng gợi ý mức ' + previousHint +
+            (previousHint > 1 ? '. Lượt này thử dừng ở mức ' + (previousHint - 1) + '.' : '. Lượt này thử tự thực hiện nước đầu.') + '</p>' : "") + '</div>' : "") +
+        '<div data-rb-step-player></div><div class="rb-lesson-passed" data-rb-step-passed hidden></div>' + comparison;
       context.inlinePlayer = mountPlayer(target.querySelector("[data-rb-step-player]"), {
         puzzle: lesson.puzzle, setup: setupOf(part), algorithm: free ? "" : part.algorithm || "",
-        free, goalAlgorithm: free ? part.algorithm : "", labels: context.value.labels, twoD: context.value.twoD
+        free, goalAlgorithm: free ? part.algorithm : "", labels: context.value.labels, twoD: context.value.twoD,
+        guided: free ? { criterion, focus: part.focus, hintGoal: part.goal } : false,
+        onHint(level) {
+          if (!context.alive() || context.playerVersion !== thisView) return;
+          usedHint = Math.max(usedHint, level);
+          context.value.lessonHints[hintKey] = usedHint;
+          context.store.save();
+        },
+        onGoal() {
+          if (!context.alive() || context.playerVersion !== thisView || !free) return;
+          if (!usedHint) delete context.value.lessonHints[hintKey];
+          if (exercise) markComplete();
+          else context.store.save();
+          const checkpoint = target.querySelector("[data-rb-step-passed]");
+          const nextIndex = index >= 0 ? guide.findIndex((candidate, i) => i > index && canPractice(candidate)) : -1;
+          checkpoint.innerHTML = '<strong role="status">Đã đạt mục tiêu</strong><div class="rb-controls">' +
+            (nextIndex >= 0 ? '<button type="button" data-rb-step-practice="' + nextIndex + '">Luyện bước tiếp theo</button>' :
+              !exercise && canPractice(lesson.exercise) ? '<button type="button" data-rb-exercise>Thử mục tiêu cuối bài</button>' :
+              next ? link(lessonPath(next.id), "Bài tiếp theo") : link(linkPuzzle("hoc", lesson.puzzle), "Về lộ trình")) +
+            (quiz ? '<button type="button" data-rb-checkpoint-quiz>Thử câu kiểm tra</button>' : '') + '</div>';
+          checkpoint.hidden = false;
+        }
       });
     }).catch(() => { if (target.isConnected) target.textContent = "Chưa mở được mô phỏng cho bước này."; });
   }
+  const savedStep = context.value.lessonSteps[lesson.id];
   const firstVisual = guide.findIndex((part) => part.algorithm);
-  if (firstVisual >= 0) showStep(guide[firstVisual], false, firstVisual);
+  if ((context.params.get("step") === "exercise" || savedStep?.index === -1) && canPractice(lesson.exercise)) {
+    showStep(lesson.exercise, true);
+  } else if (savedStep?.index >= 0 && guide[savedStep.index]) {
+    showStep(guide[savedStep.index], savedStep.mode === "practice" && canPractice(guide[savedStep.index]), savedStep.index);
+  } else if (firstVisual >= 0) showStep(guide[firstVisual], false, firstVisual);
   context.player().then(({ diagram, snapshot, cubeSize }) => {
     if (!context.alive()) return;
     for (const node of container.querySelectorAll("[data-rb-compare]")) {
@@ -308,16 +384,20 @@ function lessonPage(container, context, lesson) {
       (visual.querySelector("video, button, a") || visual).focus({ preventScroll: true });
       return;
     }
-    const step = event.target.closest("[data-rb-step], [data-rb-exercise], [data-rb-complete], [data-rb-lesson-answer], [data-rb-compare-move]");
+    if (event.target.closest("[data-rb-checkpoint-quiz]")) {
+      container.querySelector("[data-rb-lesson-answer]")?.focus();
+      return;
+    }
+    const step = event.target.closest("[data-rb-step], [data-rb-step-practice], [data-rb-exercise], [data-rb-complete], [data-rb-lesson-answer], [data-rb-compare-move]");
     if (!step) return;
     if (step.hasAttribute("data-rb-exercise")) showStep(lesson.exercise, true);
+    else if (step.hasAttribute("data-rb-step-practice")) {
+      const index = Number(step.dataset.rbStepPractice);
+      showStep(guide[index], true, index);
+    }
     else if (step.hasAttribute("data-rb-compare-move")) showStep({ setup: step.dataset.setup, algorithm: step.dataset.rbCompareMove, title: step.dataset.label });
     else if (step.hasAttribute("data-rb-complete")) {
-      if (!context.value.lessons[lesson.id]) step.classList.add("rb-lesson-finished");
-      context.value.lessons[lesson.id] = Date.now();
-      const saved = context.store.save();
-      step.textContent = "Đã học bài này";
-      step.setAttribute("aria-pressed", "true");
+      const saved = markComplete();
       context.say(saved ? "Đã lưu tiến trình bài học." : "Đã đánh dấu cho phiên hiện tại.");
     } else if (step.hasAttribute("data-rb-lesson-answer")) {
       const chosen = Number(step.dataset.rbLessonAnswer);
@@ -329,7 +409,7 @@ function lessonPage(container, context, lesson) {
       const index = Number(step.dataset.rbStep);
       showStep(guide[index], false, index);
     }
-    if (step.matches("[data-rb-step], [data-rb-exercise], [data-rb-compare-move]")) {
+    if (step.matches("[data-rb-step], [data-rb-step-practice], [data-rb-exercise], [data-rb-compare-move]")) {
       container.querySelector("[data-rb-lesson-player]").scrollIntoView({ block: "nearest" });
     }
   }, { signal: context.signal });
@@ -530,6 +610,11 @@ function libraryPage(container, context) {
   }));
 }
 
+function caseVariants(item) {
+  return [{ algorithm: item.algorithm, setup: item.setup },
+    ...(item.variants || []).map((variant) => typeof variant === "string" ? { algorithm: variant, setup: item.setup } : variant)];
+}
+
 function casePage(container, context, item) {
   const row = context.value.reviews[item.id] || {};
   const group = groupById.get(item.group);
@@ -537,10 +622,12 @@ function casePage(container, context, item) {
   const returnRoute = libraryVisit?.puzzle === item.puzzle ? libraryVisit.route : groupRoute;
   const similar = CASES.filter((other) => other.id !== item.id && other.group === item.group &&
     item.shape && other.shape === item.shape).slice(0, 4);
-  const variants = [{ algorithm: item.algorithm, setup: item.setup },
-    ...(item.variants || []).map((variant) => typeof variant === "string" ? { algorithm: variant, setup: item.setup } : variant)];
+  const variants = caseVariants(item);
+  const rawVariant = context.params.get("variant") || "";
+  const requested = /^\d{1,3}$/.test(rawVariant) ? Number(rawVariant) : 0;
+  let variantIndex = variants[requested] ? requested : 0;
   const source = external(item.source, "Nguồn công thức");
-  let { algorithm, setup } = variants[0];
+  let { algorithm, setup = item.setup } = variants[variantIndex];
   container.innerHTML = '<section class="rb-section">' + header(item.name, item.tip || item.description,
     '<a class="rb-back-link" data-rb-library-back href="#' + esc(returnRoute) + '"><span aria-hidden="true">←</span> Thư viện công thức</a>') +
     '<div class="rb-study rb-case-study"><aside class="rb-panel rb-visual"><div class="rb-visual-head"><h3>Làm theo từng nước</h3>' +
@@ -553,7 +640,8 @@ function casePage(container, context, item) {
     (isColoredCube(item.puzzle) ? '<p class="rb-note rb-orientation">Hướng chuẩn: giữ trắng ở dưới (D), vàng ở trên (U) và xanh dương ở trước (F). Các ca đang giải tầng cuối có thể chưa phẳng màu vàng.</p>' : "") +
     '<div class="rb-comparisons" data-rb-case-compare></div></article><article class="rb-panel"><h3>Công thức</h3>' +
     (variants.length > 1 ? '<label class="rb-field">Biến thể<select data-rb-variant>' +
-      variants.map((variant, i) => '<option value="' + i + '">' + (i ? "Biến thể " + i : "Công thức chính") + '</option>').join("") + '</select></label>' : "") +
+      variants.map((variant, i) => '<option value="' + i + '"' + (i === variantIndex ? ' selected' : '') + '>' +
+        (i ? "Biến thể " + i : "Công thức chính") + '</option>').join("") + '</select></label>' : "") +
     '<code class="rb-notation" data-rb-formula>' + esc(algorithm) + '</code><div class="rb-controls">' +
     '<button type="button" class="rb-btn" data-rb-copy>Sao chép</button><button type="button" class="rb-btn" data-rb-favorite aria-pressed="' + !!row.favorite + '">' +
     (row.favorite ? "Đã yêu thích" : "Yêu thích") + '</button>' +
@@ -564,7 +652,7 @@ function casePage(container, context, item) {
     '</article><article class="rb-panel rb-case-practice"><h3>Luyện công thức chính</h3><div class="rb-case-practice-links">' +
     practiceModes.map(([mode, label]) => '<a class="rb-btn' + (mode === "turn" ? ' rb-primary' : '') + '" href="#' +
       esc(practicePath(item, mode)) + '" data-rb-practice-mode="' + mode + '">' + label + '</a>').join("") +
-    '</div><div class="rb-case-review"><p class="rb-note" data-rb-case-review role="status"></p>' +
+    '</div><div class="rb-case-review"><dl class="rb-case-review-facts" data-rb-case-facts></dl><p class="rb-note" data-rb-case-review role="status"></p>' +
     '<button type="button" data-rb-schedule-review>Đưa vào lịch ôn</button></div></article>' +
     (similar.length ? '<article class="rb-panel"><h3>So sánh trường hợp tương tự</h3><div class="rb-controls">' +
       similar.map((other) => link(casePath(other.id), other.name)).join("") + '</div></article>' : "") +
@@ -590,8 +678,17 @@ function casePage(container, context, item) {
         diagram(state, size, { description: caption + " – " + item.name, labels: context.value.labels, whiteBottom: !item.nativePalette }) +
         '<span>Phóng to hình</span></button><figcaption>' + caption + '</figcaption></figure>').join("");
       const target = container.querySelector("[data-rb-case-player]");
+      const loopKey = item.id + "--" + variantIndex;
+      const signature = algorithm;
+      const savedLoop = context.value.loops[loopKey];
       context.inlinePlayer = mountPlayer(target, {
-        puzzle: item.puzzle, group: item.group, setup: setup || "", algorithm, labels: context.value.labels, whiteBottom: !item.nativePalette
+        puzzle: item.puzzle, group: item.group, setup: setup || "", algorithm, labels: context.value.labels, whiteBottom: !item.nativePalette,
+        savedLoop: savedLoop?.algorithm === signature ? savedLoop : null,
+        onSaveLoop(segment) {
+          if (segment) context.value.loops[loopKey] = { ...segment, algorithm: signature, updatedAt: Date.now() };
+          else delete context.value.loops[loopKey];
+          return context.store.save();
+        }
       });
     }).catch(() => {
       if (!context.alive() || token !== context.playerVersion) return;
@@ -601,16 +698,22 @@ function casePage(container, context, item) {
 
   const schedule = container.querySelector("[data-rb-schedule-review]");
   const reviewNote = container.querySelector("[data-rb-case-review]");
+  const reviewFacts = container.querySelector("[data-rb-case-facts]");
+  const localDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
+  const dateOf = (time) => Number.isFinite(time) && time > 0 && time <= 8.64e15 ? localDate.format(time) : "";
 
   function showCaseReview() {
     const entry = context.value.reviews[item.id];
     const due = isReviewDue(entry);
     const correct = Math.max(0, Number(entry?.correct) || 0);
-    const attempts = correct + Math.max(0, Number(entry?.wrong) || 0);
-    const date = Number.isFinite(entry?.due) && entry.due > Date.now() && entry.due <= 8.64e15
-      ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" }).format(entry.due) : "";
-    const plan = due ? "Đến hạn ôn" : date ? "Lần ôn tiếp theo " + date : "Chưa có lịch ôn";
-    reviewNote.textContent = attempts ? plan + " · Đúng " + correct + "/" + attempts + " lượt" : plan;
+    const wrong = Math.max(0, Number(entry?.wrong) || 0);
+    const date = isReviewDue(entry) || entry?.due > Date.now() ? dateOf(entry.due) : "";
+    const plan = due ? "Đến hạn ôn" : date ? "Đã có lịch ôn" : "Chưa có lịch ôn";
+    reviewNote.textContent = plan;
+    reviewFacts.innerHTML = [
+      ["Đúng", correct], ["Sai", wrong], ["Luyện gần nhất", dateOf(entry?.last) || "Chưa luyện"],
+      ["Ngày đến hạn", date || "—"]
+    ].map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>').join("");
     schedule.setAttribute("aria-disabled", String(due));
     schedule.textContent = due ? "Đã xếp lịch ôn" : "Đưa vào lịch ôn";
   }
@@ -645,7 +748,8 @@ function casePage(container, context, item) {
       changeReview(context.value, item.id, { status: event.target.value });
       context.store.save();
     } else if (event.target.matches("[data-rb-variant]")) {
-      ({ algorithm, setup = item.setup } = variants[Number(event.target.value)]);
+      variantIndex = Number(event.target.value);
+      ({ algorithm, setup = item.setup } = variants[variantIndex]);
       container.querySelector("[data-rb-formula]").textContent = algorithm;
       draw();
     }
@@ -672,12 +776,69 @@ function reviewDashboard(context) {
   const nextDate = soonest ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" }).format(soonest.due) : "";
   return '<article class="rb-panel rb-review-dashboard" data-rb-review-dashboard><div class="rb-review-heading"><div>' +
     '<h3>Lịch ôn công thức</h3><p>' + (dueCount ? dueCount + " công thức đến hạn." : "Chưa có công thức đến hạn.") +
-    '</p></div>' + (!rows.length ? reviewLink(context.puzzle, "Bắt đầu buổi ôn", undefined, true) : '') + '</div>' +
+    '</p></div><div class="rb-controls">' + (!rows.length ? reviewLink(context.puzzle, "Bắt đầu buổi ôn", undefined, true) : '') +
+    link(linkPuzzle("luyen-tap", context.puzzle), "Chọn nhóm và số ca") + '</div></div>' +
     (rows.length ? '<ul class="rb-review-queue">' + rows.map(({ puzzle, due, session }) => '<li><div><strong>' + esc(puzzle.name) +
       '</strong><p>' + (session ? "Ca " + (session.index + 1) + "/" + session.ids.length : due + " công thức đến hạn") +
       '</p></div>' + reviewLink(puzzle.id, session ? "Tiếp tục" : "Ôn ngay", session) + '</li>').join("") + '</ul>' : '') +
     (soonest ? '<p class="rb-note">Đến hạn sau vào ' + esc(nextDate) + ' · ' +
       '<a href="#' + casePath(soonest.item.id) + '">' + esc(soonest.item.name) + '</a>' + '</p>' : '') + '</article>';
+}
+
+function practiceChart(context) {
+  return '<article class="rb-panel rb-practice-chart" data-rb-practice-chart><div class="rb-review-heading"><div>' +
+    '<h3>Luyện công thức theo tuần</h3><p data-rb-chart-total role="status"></p></div>' +
+    '<label class="rb-field">Loại khối<select data-rb-chart-puzzle>' + PUZZLES.map((puzzle) =>
+      '<option value="' + esc(puzzle.id) + '"' + (puzzle.id === context.puzzle ? ' selected' : '') + '>' + esc(puzzle.name) + '</option>'
+    ).join("") + '</select></label></div><div data-rb-chart-content></div></article>';
+}
+
+function mountPracticeChart(container, context) {
+  const card = container.querySelector("[data-rb-practice-chart]");
+  const choice = card.querySelector("[data-rb-chart-puzzle]");
+  const total = card.querySelector("[data-rb-chart-total]");
+  const content = card.querySelector("[data-rb-chart-content]");
+  const date = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" });
+  function render() {
+    const weeks = practiceWeeks(context.value.history, choice.value, { weeks: 6 });
+    const graded = weeks.reduce((sum, week) => sum + week.count, 0);
+    const correct = weeks.reduce((sum, week) => sum + week.correct, 0);
+    const skipped = weeks.reduce((sum, week) => sum + week.skipped, 0);
+    const high = Math.max(1, ...weeks.map((week) => week.count));
+    total.textContent = graded ? graded + " lượt · " + Math.round(correct / graded * 100) + "% đúng" + (skipped ? " · " + skipped + " bỏ qua" : "")
+      : skipped ? skipped + " lượt bỏ qua · Chờ lượt chấm đầu tiên" : "Chưa có lượt luyện được ghi nhận trong sáu tuần này.";
+    if (!graded && !skipped) {
+      content.innerHTML = '<p class="rb-note">Sau một lượt luyện có chấm điểm, biểu đồ sẽ ghi lại số lượt và tỷ lệ đúng cho khối này.</p>';
+      return;
+    }
+    content.innerHTML = '<ol class="rb-chart-weeks" aria-label="Sáu tuần gần đây">' + weeks.map((week) => {
+      const rate = week.count ? Math.round(week.correct / week.count * 100) : null;
+      return '<li><time datetime="' + new Date(week.start).toISOString() + '">' + esc(date.format(week.start)) +
+        '</time><span class="rb-chart-track" aria-hidden="true"><i style="--rb-chart-count:' + (week.count / high * 100) +
+        '%"><b style="--rb-chart-correct:' + (rate || 0) + '%"></b></i></span><span class="rb-chart-value">' + week.count +
+        ' lượt <span class="rb-note">' + (rate === null ? '· —' : '· ' + rate + '% đúng') +
+        (week.skipped ? ' · ' + week.skipped + ' bỏ qua' : '') + '</span></span></li>';
+    }).join("") + '</ol>';
+  }
+  choice.addEventListener("change", render, { signal: context.signal });
+  render();
+}
+
+function savedLoopsPanel(context) {
+  const items = Object.entries(context.value.loops).flatMap(([key, segment]) => {
+    const match = /^(.*)--(\d+)$/.exec(key);
+    if (!match) return [];
+    const item = caseById.get(match[1]);
+    const index = Number(match[2]);
+    if (!item || caseVariants(item)[index]?.algorithm !== segment.algorithm) return [];
+    return [{ item, index, segment }];
+  }).sort((a, b) => (b.segment.updatedAt || 0) - (a.segment.updatedAt || 0));
+  return '<article class="rb-panel rb-review-dashboard"><h3>Đoạn xoay đã lưu</h3>' +
+    (items.length ? '<ul class="rb-review-queue">' + items.map(({ item, index, segment }) =>
+      '<li><div><strong>' + esc(item.name) + '</strong><p>' + esc(puzzleName(item.puzzle)) +
+      ' · Nước ' + segment.first + '–' + segment.last + (index ? " · Biến thể " + index : "") + '</p></div>' +
+      link(casePath(item.id) + (index ? "?variant=" + index : ""), "Luyện đoạn") + '</li>'
+    ).join("") + '</ul>' : '<p class="rb-note">Mở Lặp đoạn trong trình phát công thức để lưu các nước cần ôn.</p>') + '</article>';
 }
 
 function progressPage(container, context) {
@@ -687,10 +848,11 @@ function progressPage(container, context) {
     '<div class="rb-stats"><div><strong>' + Object.keys(context.value.lessons).length + '</strong><span>Bài đã học</span></div><div><strong>' +
     review.filter((item) => item.status === "known").length + '</strong><span>Công thức đã nhớ</span></div><div><strong>' +
     context.value.records.length + '</strong><span>Lượt bấm giờ</span></div></div>' +
-    reviewDashboard(context) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
+    reviewDashboard(context) + practiceChart(context) + savedLoopsPanel(context) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
     (CASES.filter((item) => context.value.reviews[item.id]?.favorite).map((item) => link(casePath(item.id), item.name)).join("") || '<p>Chưa lưu công thức yêu thích.</p>') +
     '</div></article><h3>Độ phủ nội dung</h3><div class="rb-progress-grid" data-rb-coverage></div>' +
     '<p class="rb-note">Số có clip được đếm riêng. Bảng này phản ánh dữ liệu đang có trong bản hiện tại.</p></section>';
+  mountPracticeChart(container, context);
   const coverage = container.querySelector("[data-rb-coverage]");
   coverage.innerHTML = PUZZLES.map((puzzle) => {
       const rows = covered.filter((group) => group.puzzle === puzzle.id);
@@ -784,7 +946,7 @@ export function mountRubik(host, { route = "/rubik", currentUser } = {}) {
     visualization(body.querySelector("[data-rb-free]"), { puzzle, free: true, whiteBottom: true }, context);
   } else if (sections[page]) {
     body.innerHTML = '<section class="rb-section">' + header(...sections[page]) + '<div data-rb-tool role="status">Đang mở công cụ…</div></section>';
-    import("./rubik-tools.mjs?v=5").then(({ mountTool }) => {
+    import("./rubik-tools.mjs?v=6").then(({ mountTool }) => {
       if (!context.alive()) return;
       const panel = body.querySelector("[data-rb-tool]");
       panel.removeAttribute("role");

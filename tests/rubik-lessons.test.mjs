@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { LESSONS, LESSON_MOVIES, PUZZLES } from "../rubik-lessons.mjs";
+import { BEGINNER_STAGES, LESSONS, LESSON_MOVIES, PUZZLES } from "../rubik-lessons.mjs";
 import { applyMoves, FACE_ORDER, isSolved, mirrorBounds, parseMoves, solvedFaces } from "../rubik-engine.mjs";
 import { SPECIAL_CASE_ROWS } from "../rubik-special-cases.mjs";
 import { Alg, puzzles } from "../vendor/rubik-cubing/special.mjs";
@@ -24,6 +24,31 @@ const bottom = (state) => [...face(state, "D")].every((sticker) => sticker === c
   rowMatches(state, [6, 7, 8]);
 const firstTwo = (state) => bottom(state) && rowMatches(state, [3, 5]);
 const snapshot = (setup) => applyMoves(solvedFaces(), setup);
+
+test("every beginner stage links to a playable checkpoint in the 3×3 curriculum", () => {
+  assert.equal(BEGINNER_STAGES.length, 5);
+  const used = new Set();
+  for (const stage of BEGINNER_STAGES) {
+    assert.ok(stage.outcome && stage.lessons.includes(stage.check));
+    for (const id of stage.lessons) {
+      assert.equal(lesson(id)?.puzzle, "3x3x3");
+      assert.ok(!used.has(id), id);
+      used.add(id);
+    }
+    const { setup, algorithm } = lesson(stage.check).exercise;
+    const initial = snapshot(setup);
+    const result = applyMoves(initial, algorithm);
+    assert.notEqual(result, initial, stage.check);
+    assert.equal(color(initial, "D"), "U");
+    assert.equal(color(result, "D"), "U");
+  }
+  for (const [id, size] of [["pocket-basic", 2], ["4x4-reduction", 4]]) {
+    const { setup, algorithm } = lesson(id).exercise;
+    const initial = applyMoves(solvedFaces(size), setup, size);
+    assert.ok(!isSolved(initial, size));
+    assert.ok(isSolved(applyMoves(initial, algorithm, size), size));
+  }
+});
 const corners = {
   UFR: [["U", 8], ["F", 2], ["R", 0]],
   UFL: [["U", 6], ["F", 0], ["L", 2]],

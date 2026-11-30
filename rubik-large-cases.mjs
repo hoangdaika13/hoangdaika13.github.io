@@ -1,4 +1,4 @@
-import { inverseMoves } from "./rubik-engine.mjs?v=5";
+import { inverseMoves } from "./rubik-engine.mjs?v=6";
 
 const format = (size) => size + "×" + size;
 const puzzleOf = (size) => size + "x" + size + "x" + size;
