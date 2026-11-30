@@ -319,6 +319,7 @@ export function mountPlayer(host, {
   }
 
   function seek(nextIndex) {
+    if (!Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= states.length) return;
     stop();
     index = nextIndex;
     update();

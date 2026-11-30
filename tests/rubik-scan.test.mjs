@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyMoves, FACE_ORDER, solvedFaces } from "../rubik-engine.mjs";
 import { whiteBottomState } from "../rubik-player.mjs";
-import { checkScanFacelets, rotateScanFace, sampleScanGrid, scanBounds, SCAN_FACES, SCAN_ORDER } from "../rubik-scan-colors.mjs";
+import { checkScanFacelets, rotateScanFace, sampleScanGrid, scanBounds, scanQualityHint, SCAN_FACES, SCAN_ORDER } from "../rubik-scan-colors.mjs";
 
 const photos = {
   F: [14, 91, 232],
@@ -69,6 +69,9 @@ test("the color reader flags shadows, reflective patches and near-hue ties while
   assert.match(result[0].reason, /tối/);
   assert.match(result[1].reason, /phản sáng/);
   assert.match(result[2].reason, /ranh giới/);
+  assert.deepEqual(result[2].alternatives, ["R", "L"]);
+  assert.match(scanQualityHint(Array(9).fill(result[0])), /thiếu sáng/);
+  assert.equal(scanQualityHint(result), "");
   assert.ok(result.every(({ code }) => FACE_ORDER.includes(code)));
   assert.ok(result.slice(3).every(({ reason }) => !reason));
   assert.deepEqual(sampleScanGrid({ data: [], width: 2, height: 2 }), []);

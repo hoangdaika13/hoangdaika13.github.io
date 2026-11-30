@@ -6,6 +6,26 @@
 .rb-scan-head h3 { margin-bottom: .25rem; }
 .rb-scan-foot { padding-block-start: .65rem; border-top: 1px solid var(--rb-line); }
 .rb-scan-foot p { margin: 0; font-variant-numeric: tabular-nums; }
+.rb-scan-rotation {
+  display: grid;
+  gap: .45rem;
+  justify-items: start;
+  padding: .65rem;
+  border: 1px solid var(--rb-line);
+  border-radius: .55rem;
+}
+.rb-scan-rotation .rb-scan-mini { width: 5rem; margin-inline: 0; }
+.rb .rb-scan-palette [data-rb-scan-suggested] { border-color: var(--rb-gold); }
+@media (max-width: 640px) {
+  .rb-scan-workspace > .rb-scan-card:first-child {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 38%);
+    align-items: center;
+  }
+  .rb-scan-card [data-rb-scan-step] { grid-column: 1; }
+  .rb-scan-card [data-rb-scan-direction] { grid-column: 1; }
+  .rb-scan-card .rb-scan-orientation { grid-area: 1 / 2 / 3 / 3; }
+  .rb-scan-card .rb-scan-top { grid-column: 1 / -1; }
+}
 .rb-scan-faces, .rb-scan-review-faces {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

@@ -2,7 +2,7 @@ import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS, BEGINNER_STAGES } fro
 import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=5";
 import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=6";
 import { CASE_CLIPS, SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
-import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=5";
+import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=6";
 
 const NAV = [
   ["", "Tổng quan"], ["hoc", "Bắt đầu học"], ["cong-thuc", "Thư viện công thức"],
@@ -23,7 +23,7 @@ const sections = {
 };
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const search = (value) => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d").replace(/’/g, "'").trim();
-const bootPlayer = () => import("./rubik-player.mjs?v=7");
+const bootPlayer = () => import("./rubik-player.mjs?v=8");
 const lessonPath = (id) => "/rubik/hoc/" + encodeURIComponent(id);
 const canPractice = (part) => typeof part?.setup === "string" && Boolean(part.algorithm);
 const savedStepKey = (lesson, index) => lesson + "--" + (index < 0 ? "exercise" : index);
@@ -957,7 +957,7 @@ export function mountRubik(host, { route = "/rubik", currentUser } = {}) {
     visualization(body.querySelector("[data-rb-free]"), { puzzle, free: true, whiteBottom: true }, context);
   } else if (sections[page]) {
     body.innerHTML = '<section class="rb-section">' + header(...sections[page]) + '<div data-rb-tool role="status">Đang mở công cụ…</div></section>';
-    import("./rubik-tools.mjs?v=7").then(({ mountTool }) => {
+    import("./rubik-tools.mjs?v=8").then(({ mountTool }) => {
       if (!context.alive()) return;
       const panel = body.querySelector("[data-rb-tool]");
       panel.removeAttribute("role");

@@ -127,6 +127,80 @@ html[data-theme="light"] .rb :is(.rb-tool-solver, .rb-tool-practice, .rb-tool-ti
 }
 .rb .rb-solver-scanner { grid-column: 1 / -1; min-width: 0; }
 .rb .rb-progress-drills .rb-review-queue li > div { min-width: 0; }
+.rb .rb-solver-resume {
+  margin-block: .75rem;
+  padding: .65rem;
+  background: var(--rb-panel);
+  border: 1px solid var(--rb-line);
+  border-radius: .75rem;
+}
+.rb-physical-modes { gap: .35rem; margin-bottom: .7rem; }
+.rb .rb-physical-modes > button { padding-inline: .7rem; }
+.rb .rb-physical-modes [aria-pressed="true"] {
+  background: var(--rb-work-highlight);
+  border-color: var(--rb-accent);
+}
+.rb .rb-physical-details { display: grid; gap: .55rem; margin-block: .6rem; min-width: 0; }
+.rb .rb-physical-details > p:empty { display: none; }
+.rb .rb-physical-recovery {
+  padding: .7rem;
+  border: 1px solid var(--rb-gold);
+  border-radius: .65rem;
+  background: var(--rb-bg);
+}
+.rb .rb-physical-hold :is(select, button) { min-height: 44px; }
+.rb .rb-hold-board {
+  width: min(100%, 15rem);
+  border-radius: .65rem;
+  background: radial-gradient(ellipse at center, var(--rb-stage-glow), var(--rb-stage-ground) 92%);
+  overflow: hidden;
+}
+.rb [data-rb-solve-view="faces"] .rb-physical-player > .rb-board,
+.rb [data-rb-solve-view="faces"] .rb-physical-player > .rb-player-settings,
+.rb [data-rb-solve-view="faces"] .rb-physical-player > [data-rb-view-help],
+.rb [data-rb-solve-view]:not([data-rb-solve-view="timeline"]) :is(.rb-token-list, [data-player="play"], [data-player="reset"], .rb-player-controls > .rb-inline) { display: none; }
+.rb .rb-physical-faces {
+  display: grid;
+  justify-items: center;
+  border: 1px solid var(--rb-line);
+  border-radius: .75rem;
+  padding: .85rem .35rem;
+  background: var(--rb-bg);
+}
+.rb .rb-physical-faces .rb-net { width: min(100%, 15.75rem); }
+.rb [data-rb-solve-view] .rb-player-controls { align-items: stretch; margin-block-start: .7rem; }
+.rb [data-rb-solve-view]:not([data-rb-solve-view="timeline"]) [data-player="next"] {
+  color: var(--rb-on-accent);
+  background: var(--rb-accent);
+  border-color: var(--rb-accent);
+}
+.rb [data-rb-physical-cue] { scroll-margin-top: 7rem; }
+.rb-physical-player { min-width: 0; }
+@media (min-width: 1100px) {
+  .rb .rb-tool-solver:has([data-rb-check-trigger][aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
+  .rb .rb-tool-solver:has([data-rb-check-trigger][aria-expanded="true"]) > .rb-solve-input { display: none; }
+  .rb [data-rb-solve-view]:has([data-rb-check-trigger][aria-expanded="true"]) {
+    display: grid;
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    gap: clamp(.65rem, 2vw, 1.2rem);
+    align-items: start;
+  }
+  .rb [data-rb-solve-view]:has([data-rb-check-trigger][aria-expanded="true"]) .rb-physical-player {
+    position: sticky;
+    top: 7rem;
+  }
+  .rb [data-rb-solve-view]:has([data-rb-check-trigger][aria-expanded="true"]) .rb-physical-details { margin-block-start: 0; }
+}
+@media (max-width: 720px) {
+  .rb .rb-tool-solver > .rb-solve-result[data-solved] { order: -1; }
+  .rb [data-rb-solve-view] .rb-player-controls {
+    padding: .4rem;
+    border: 1px solid var(--rb-line);
+    border-radius: .7rem;
+    background: var(--rb-panel);
+  }
+  .rb [data-rb-solve-view]:not([data-rb-solve-view="timeline"]) .rb-player-controls > button { flex: 1 1 auto; }
+}
 
 .rb-tool-practice .rb-practice-session { align-content: start; }
 .rb-practice-toolbar { padding-bottom: .5rem; border-bottom: 1px solid var(--rb-line); }

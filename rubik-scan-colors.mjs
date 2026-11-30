@@ -49,21 +49,32 @@ function median(numbers) {
   return numbers[Math.floor(numbers.length / 2)];
 }
 
-function readSticker(pixels) {
+const huePairs = [[15, "R", "L"], [43, "L", "U"], [78, "U", "B"], [174, "B", "F"], [300, "F", "R"]];
+const hueGap = (first, second) => Math.min(Math.abs(first - second), 360 - Math.abs(first - second));
+const hueDistance = (features, reference) => hueGap(features[0], reference[0]) / 180 + Math.abs(features[1] - reference[1]) * .3;
+
+function readSticker(pixels, references) {
   const channels = [0, 1, 2].map((channel) => median(pixels.map((pixel) => pixel[channel])));
-  const [hue, saturation, value] = hsv(...channels);
-  const code = colorGroup(hue, saturation);
+  const features = hsv(...channels);
+  const [hue, saturation, value] = features;
+  let code = colorGroup(hue, saturation);
   const disagreeing = pixels.filter((pixel) => colorGroup(...hsv(...pixel)) !== code).length / pixels.length;
-  const hueAmbiguous = [15, 43, 78, 174, 300].some((boundary) => Math.abs(boundary - hue) < 6);
+  const border = huePairs.find(([boundary]) => hueGap(hue, boundary) < 6);
+  const alternatives = border && code !== "D" ? border.slice(1) :
+    saturation >= .13 && saturation < .28 ? ["D", colorGroup(hue, 1)] : [];
+  if (border && alternatives.length === 2 && alternatives.every((option) => references?.[option])) {
+    const [first, second] = alternatives.map((option) => hueDistance(features, references[option]));
+    if (Math.abs(first - second) > .04) code = alternatives[first < second ? 0 : 1];
+  }
   let reason = "";
   if (value < .33) reason = reasons.shadow;
   else if (disagreeing >= .2) reason = reasons.mixed;
   else if ((saturation >= .13 && saturation < .28) || (code === "D" && value < .5)) reason = reasons.pale;
-  else if (code !== "D" && hueAmbiguous) reason = reasons.hue;
-  return { code, reason };
+  else if (code !== "D" && border) reason = reasons.hue;
+  return { code, reason, alternatives, features };
 }
 
-export function sampleScanGrid({ data, width, height }) {
+export function sampleScanGrid({ data, width, height }, references) {
   if (!data || width < 9 || height < 9 || data.length !== width * height * 4) return [];
   const { x, y, side } = scanBounds(width, height);
   return Array.from({ length: 9 }, (_, index) => {
@@ -78,8 +89,18 @@ export function sampleScanGrid({ data, width, height }) {
         pixels.push([data[offset], data[offset + 1], data[offset + 2]]);
       }
     }
-    return readSticker(pixels);
+    return readSticker(pixels, references);
   });
+}
+
+export function scanQualityHint(stickers) {
+  if (stickers.filter(({ reason }) => reason === reasons.shadow).length >= 4) {
+    return "Ảnh thiếu sáng. Đưa khối tới gần nguồn sáng đều rồi thử lại.";
+  }
+  if (stickers.filter(({ reason }) => [reasons.mixed, reasons.pale].includes(reason)).length >= 4) {
+    return "Nhiều ô loang màu. Căn thẳng mặt khối vào lưới và đổi góc chiếu sáng để tránh phản chiếu.";
+  }
+  return "";
 }
 
 export function rotateScanFace(values, quarterTurns = 1) {

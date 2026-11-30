@@ -1,3 +1,5 @@
+import { applyMoves, FACE_ORDER, isSolved, parseMoves, validateFacelets } from "./rubik-engine.mjs?v=6";
+
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/i;
 const STATUSES = ["learning", "known"];
 const DAY = 86_400_000;
@@ -10,7 +12,7 @@ const REVIEW_RESULTS = new Set(["correct", "incorrect", "skipped"]);
 const REVIEW_REASONS = new Set([...Object.keys(REVIEW_QUEUE_NAMES), "new", "retry"]);
 const PRACTICE_HISTORY_LIMIT = 2000;
 const SOLVE_DRILL_LIMIT = 100;
-const DRILL_FACES = "URFDLB";
+const SOLVE_FORMAT_VERSION = 1;
 const REVIEW_LAUNCH = /^[1-9a-z][0-9a-z]{0,9}$/;
 const validKey = (id) => typeof id === "string" && SLUG.test(id) && !Object.hasOwn(Object.prototype, id);
 const validIndexedKey = (key) => {
@@ -21,7 +23,7 @@ const validHint = (level) => Number.isInteger(level) && level >= 0 && level <= 3
 const validTime = (time) => Number.isFinite(time) && time > 0 && time <= 8.64e15;
 const empty = () => ({
   version: 1, last: {}, lessons: {}, lessonSteps: {}, lessonHints: {}, reviews: {}, sessions: {}, loops: {},
-  history: [], records: [], solveDrills: [], labels: false, twoD: false
+  history: [], records: [], solveDrills: [], solveDraft: null, solveSession: null, labels: false, twoD: false
 });
 
 export function reviewSessionCount(count) {
@@ -120,7 +122,7 @@ function readSolveDrill(drill) {
     !/^[URFDLB]{54}$/.test(drill.facelets) || typeof drill.algorithm !== "string" ||
     !drill.algorithm.trim() || drill.algorithm.length > 600) return null;
   const { id, time, facelets, algorithm, camera } = drill;
-  if ([...DRILL_FACES].some((face, index) => facelets[index * 9 + 4] !== face ||
+  if ([...FACE_ORDER].some((face, index) => facelets[index * 9 + 4] !== face ||
     [...facelets].filter((color) => color === face).length !== 9)) return null;
   const saved = { id, time, facelets, algorithm: algorithm.trim() };
   if (Number.isFinite(camera?.pitch) && Math.abs(camera.pitch) <= 90 && Number.isFinite(camera.yaw)) {
@@ -145,6 +147,72 @@ function readSolveDrills(drills) {
     if (byId.size >= SOLVE_DRILL_LIMIT) break;
   }
   return [...byId.values()];
+}
+
+function versionedSolveEntry(entry) {
+  return Boolean(entry && (entry.version === undefined || entry.version === SOLVE_FORMAT_VERSION));
+}
+
+const validFace = (face) => typeof face === "string" && /^[URFDLB]$/.test(face);
+
+function readSolveDraft(draft) {
+  if (!versionedSolveEntry(draft) || !validFace(draft.current) || !Array.isArray(draft.facelets) ||
+      draft.facelets.length !== 54 || !Array.isArray(draft.accepted)) return null;
+  const facelets = Array.from(draft.facelets);
+  if (!facelets.every((color) => color === "" || validFace(color)) ||
+      [...FACE_ORDER].some((face, index) => facelets[index * 9 + 4] !== face)) return null;
+
+  const accepted = [...FACE_ORDER].filter((face, index) => draft.accepted.includes(face) &&
+    facelets.slice(index * 9, index * 9 + 9).every(Boolean));
+  const clean = { version: SOLVE_FORMAT_VERSION, facelets, accepted, current: draft.current };
+  if (Array.isArray(draft.uncertain) && draft.uncertain.length === facelets.length) {
+    clean.uncertain = Array.from(draft.uncertain, (value) => value === true);
+  }
+  return clean;
+}
+
+export function saveSolveDraft(state, draft) {
+  const clean = readSolveDraft(draft);
+  if (clean || draft === null) state.solveDraft = clean;
+  return clean;
+}
+
+function readSolveSession(session) {
+  if (!versionedSolveEntry(session) || typeof session.facelets !== "string" ||
+      !/^[URFDLB]{54}$/.test(session.facelets) || typeof session.algorithm !== "string" ||
+      session.algorithm.length > 600 || !Number.isInteger(session.index) || session.index < 0) return null;
+  const { facelets, index, angle, checkpoint } = session;
+  if ([...FACE_ORDER].some((face, position) => facelets[position * 9 + 4] !== face) ||
+      !validateFacelets(facelets).ok) return null;
+
+  let algorithm;
+  try {
+    const moves = parseMoves(session.algorithm, 3);
+    algorithm = moves.join(" ");
+    if (algorithm.length > 600 || index > moves.length || !isSolved(applyMoves(facelets, moves, 3), 3)) return null;
+  } catch {
+    return null;
+  }
+
+  const mode = ["step", "faces", "timeline"].includes(session.mode) ? session.mode : "step";
+  const clean = { version: SOLVE_FORMAT_VERSION, facelets, algorithm, index, mode };
+  if (Array.isArray(angle) && angle.length === 2 && Number.isFinite(angle[0]) &&
+      Math.abs(angle[0]) <= 90 && Number.isFinite(angle[1])) {
+    clean.angle = [angle[0], ((angle[1] % 360) + 540) % 360 - 180];
+  }
+  const stepCount = algorithm ? algorithm.split(" ").length : 0;
+  if (Number.isInteger(checkpoint?.index) && checkpoint.index >= 0 && checkpoint.index <= stepCount &&
+      Array.isArray(checkpoint.faces)) {
+    const faces = [...FACE_ORDER].filter((face) => checkpoint.faces.includes(face));
+    if (faces.length) clean.checkpoint = { index: checkpoint.index, faces };
+  }
+  return clean;
+}
+
+export function saveSolveSession(state, session) {
+  const clean = readSolveSession(session);
+  if (clean || session === null) state.solveSession = clean;
+  return clean;
 }
 
 function splitFields(record) {
@@ -189,6 +257,8 @@ export function loadProgress(user, storage) {
     if (raw?.version === 1) {
       value.records = mergeRecords([], Array.isArray(raw.records) ? raw.records : []);
       value.solveDrills = readSolveDrills(raw.solveDrills);
+      value.solveDraft = readSolveDraft(raw.solveDraft);
+      value.solveSession = readSolveSession(raw.solveSession);
       for (const field of ["last", "lessons", "reviews"]) {
         const valid = Object.entries(raw[field] || {}).filter(([id]) => validKey(id));
         value[field] = Object.fromEntries(valid);

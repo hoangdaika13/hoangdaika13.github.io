@@ -1,6 +1,6 @@
 import { applyMoves, COLORS, FACE_ORDER, renderCube3D, solvedFaces } from "./rubik-engine.mjs?v=6";
-import { whiteBottomState, whiteBottomSticker } from "./rubik-player.mjs?v=7";
-import { checkScanFacelets, rotateScanFace, sampleScanGrid, scanBounds, SCAN_FACES, SCAN_ORDER } from "./rubik-scan-colors.mjs?v=1";
+import { whiteBottomState, whiteBottomSticker } from "./rubik-player.mjs?v=8";
+import { checkScanFacelets, rotateScanFace, sampleScanGrid, scanBounds, scanQualityHint, SCAN_FACES, SCAN_ORDER } from "./rubik-scan-colors.mjs?v=2";
 
 const FRAME_SIZE = 288;
 const PHYSICAL_SOLVED = whiteBottomState(solvedFaces(3));
@@ -23,11 +23,11 @@ function initialFaces(input) {
       const color = values[offset + index];
       return Object.hasOwn(SCAN_FACES, color) ? color : "";
     });
-    return [face, { colors, reasons: Array(9).fill(""), accepted: false }];
+    return [face, { colors, reasons: Array(9).fill(""), candidates: Array.from({ length: 9 }, () => []), accepted: false }];
   }));
 }
 
-function cameraError(error) {
+export function cameraError(error) {
   if (["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(error?.name)) {
     return "Quyền camera chưa được cấp. Hãy kiểm tra quyền của trang, chọn ảnh hoặc tô màu bên dưới.";
   }
@@ -35,7 +35,7 @@ function cameraError(error) {
   return "Camera chưa sẵn sàng. Hãy kiểm tra ứng dụng đang dùng camera hoặc chọn ảnh một mặt.";
 }
 
-async function decodePhoto(file) {
+export async function decodePhoto(file) {
   if (typeof createImageBitmap === "function") {
     try {
       const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -55,7 +55,7 @@ async function decodePhoto(file) {
   }
 }
 
-export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {}) {
+export function mountRubikScan(host, { signal, initial, draft, photoFile, onDraft, onManual, onConfirm, onClose } = {}) {
   if (signal?.aborted) return () => {};
   const events = new AbortController();
   const listen = (node, type, fn) => node.addEventListener(type, fn, { signal: events.signal });
@@ -65,7 +65,8 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
   panel.innerHTML = [
     '<header class="rb-scan-head"><div><h3 tabindex="-1" data-rb-scan-title>Quét Rubik 3×3</h3>',
     '<p>Chụp từng mặt hoặc chọn ảnh. Ảnh được xử lý ngay trên thiết bị.</p></div>',
-    '<button type="button" data-rb-scan-close>Đóng quét</button></header>',
+    '<div class="rb-scan-actions">' + (onManual ? '<button type="button" data-rb-scan-manual>Chuyển sang tô màu</button>' : '') +
+    '<button type="button" data-rb-scan-close>Đóng quét</button></div></header>',
     '<nav class="rb-scan-faces" aria-label="Sáu mặt Rubik">',
     SCAN_ORDER.map((face) => '<button type="button" data-rb-scan-face="' + face + '"><i aria-hidden="true"></i><span>' + faceName(face) + '</span><b aria-hidden="true"></b></button>').join(""),
     '</nav>',
@@ -94,10 +95,13 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
     '</div><div class="rb-scan-palette" aria-label="Màu để tô ô">',
     SCAN_ORDER.map((face) => '<button type="button" data-rb-scan-color="' + face + '"><i aria-hidden="true"></i>' + faceName(face) + '</button>').join(""),
     '</div><p class="rb-scan-notice" data-rb-scan-uncertainty role="status" hidden></p>',
+    '<div class="rb-scan-actions" data-rb-scan-alternatives hidden></div>',
     '<div class="rb-scan-actions">',
-    '<button type="button" data-rb-scan-rotate aria-label="Xoay lưới của mặt này 90 độ theo chiều kim đồng hồ">Xoay lưới 90°</button>',
+    '<button type="button" data-rb-scan-rotate aria-expanded="false" aria-controls="rb-scan-rotation">Xoay lưới 90°</button>',
     '<button type="button" class="rb-primary" data-rb-scan-accept-face>Lưu mặt này</button>',
-    '</div></div></div>',
+    '</div><section id="rb-scan-rotation" class="rb-scan-rotation" data-rb-scan-rotation hidden aria-label="Xem trước hướng xoay">',
+    '<p>Xem trước khi xoay 90° theo chiều kim đồng hồ</p><div class="rb-scan-mini" data-rb-scan-rotated></div>',
+    '<div class="rb-scan-actions"><button type="button" data-rb-scan-cancel-rotation>Hủy</button><button type="button" class="rb-primary" data-rb-scan-apply-rotation>Áp dụng</button></div></section></div></div>',
     '<div class="rb-scan-foot"><p data-rb-scan-progress role="status"></p>',
     '<button type="button" data-rb-scan-review>Kiểm tra sáu mặt</button></div></div>',
     '<div class="rb-scan-summary" data-rb-scan-summary hidden>',
@@ -117,8 +121,14 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
   const video = find("video");
   const photo = find("photo");
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  const faces = initialFaces(initial);
-  let current = SCAN_ORDER[0];
+  const faces = initialFaces(draft?.facelets || initial);
+  for (const face of SCAN_ORDER) {
+    faces[face].accepted = draft?.accepted?.includes(face) && faces[face].colors.every(Boolean) || false;
+    const offset = FACE_ORDER.indexOf(face) * 9;
+    faces[face].reasons = faces[face].reasons.map((_, index) =>
+      draft?.uncertain?.[offset + index] ? "Ô cần đối chiếu với khối thật" : "");
+  }
+  let current = SCAN_ORDER.includes(draft?.current) ? draft.current : SCAN_ORDER[0];
   let selected = current;
   let reviewing = false;
   let closed = false;
@@ -127,8 +137,28 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
   let cameraRequest = 0;
   let photoRequest = 0;
   let acceptedFacelets = "";
+  const references = {};
+  let sampledCenter;
+  let suggestedCell = -1;
   for (const button of faceButtons) swatch(button.querySelector("i"), button.dataset.rbScanFace);
   for (const button of palette) swatch(button.querySelector("i"), button.dataset.rbScanColor);
+
+  function snapshot() {
+    const order = [...FACE_ORDER];
+    return {
+      facelets: order.flatMap((face) => faces[face].colors),
+      uncertain: order.flatMap((face) => faces[face].reasons.map(Boolean)),
+      accepted: order.filter((face) => faces[face].accepted),
+      current
+    };
+  }
+
+  function saveDraft() { onDraft?.(snapshot()); }
+
+  function closeRotation() {
+    find("rotation").hidden = true;
+    find("rotate").setAttribute("aria-expanded", "false");
+  }
 
   function updateFaceButtons() {
     const accepted = SCAN_ORDER.filter((face) => faces[face].accepted).length;
@@ -223,13 +253,27 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
         faceName(colors[index]) + (reason ? ". " + reason + ". Cần kiểm tra." : ""));
       button.title = reason || "";
     }
+    const suggestions = face.candidates[suggestedCell] || [];
     for (const button of palette) {
-      button.setAttribute("aria-pressed", String(button.dataset.rbScanColor === selected));
+      const color = button.dataset.rbScanColor;
+      button.setAttribute("aria-pressed", String(color === selected));
+      button.toggleAttribute("data-rb-scan-suggested", suggestions.includes(color));
     }
     const notice = find("uncertainty");
     notice.hidden = !uncertain;
     notice.textContent = (face.reasons[4] ? face.reasons[4] + ". " : "") +
-      (uncertain ? "Kiểm tra " + uncertain + " ô có dấu ! trước khi lưu." : "");
+      (uncertain ? "Kiểm tra " + uncertain + " ô có dấu ! trước khi lưu." : "") +
+      (suggestions.length > 1 ? " Ô " + (suggestedCell + 1) + " có thể là " + suggestions.map(faceName).join(" hoặc ") + "." : "");
+    const alternatives = find("alternatives");
+    alternatives.hidden = suggestions.length < 2;
+    const previousChoices = [...alternatives.children].map((button) => button.dataset.rbScanAlternative);
+    if (suggestions.join() !== previousChoices.join()) alternatives.replaceChildren(...suggestions.map((color) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.rbScanAlternative = color;
+      button.textContent = "Chọn " + faceName(color);
+      return button;
+    }));
     find("accept-face").disabled = !face.colors.every(Boolean);
     find("rotate").disabled = !face.colors.some((color, index) => index !== 4 && color);
     updateFaceButtons();
@@ -240,6 +284,9 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
     reviewing = false;
     current = face;
     selected = face;
+    suggestedCell = -1;
+    sampledCenter = undefined;
+    closeRotation();
     clearImage();
     find("summary").hidden = true;
     find("work").hidden = false;
@@ -258,10 +305,14 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
     model = renderCube3D(find("model"), applyMoves(PHYSICAL_SOLVED, turn, 3), 3, { angle: [-24, -18] });
     find("model").firstElementChild.setAttribute("aria-label", "Khối mẫu với mặt " + name + " hướng về bạn. Cạnh trên giáp mặt " + faceName(top) + ".");
     updateGrid();
-    if (focus) step.focus();
+    if (focus) {
+      step.focus();
+      saveDraft();
+    }
   }
 
   function readFrame(source, width, height) {
+    closeRotation();
     if (!context || Math.min(width, height) < 9) {
       find("media").textContent = "Ảnh quá nhỏ hoặc trình duyệt không đọc được khung hình. Hãy dùng ảnh rõ hơn hoặc tô màu.";
       return;
@@ -269,21 +320,27 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
     const { x, y, side } = scanBounds(width, height);
     context.clearRect(0, 0, FRAME_SIZE, FRAME_SIZE);
     context.drawImage(source, x, y, side, side, 0, 0, FRAME_SIZE, FRAME_SIZE);
-    const result = sampleScanGrid(context.getImageData(0, 0, FRAME_SIZE, FRAME_SIZE));
+    const result = sampleScanGrid(context.getImageData(0, 0, FRAME_SIZE, FRAME_SIZE), references);
     const face = faces[current];
     const center = result[4];
     face.colors = result.map(({ code }, index) => index === 4 ? current : code);
     face.reasons = result.map(({ reason }) => reason);
+    face.candidates = result.map(({ alternatives }) => alternatives);
+    sampledCenter = center.code === current && !center.reason ? center.features : undefined;
+    suggestedCell = result.findIndex(({ alternatives }, index) => index !== 4 && alternatives.length > 1);
     if (center.code !== current) {
       face.reasons[4] = "Tâm trong ảnh giống màu " + faceName(center.code) + ". Hãy kiểm tra mặt " + faceName(current) + " và chụp lại nếu cần";
     }
     face.accepted = false;
     canvas.hidden = false;
     find("placeholder").hidden = true;
-    find("media").textContent = face.reasons.some(Boolean)
+    const hint = scanQualityHint(result);
+    find("media").textContent = hint || (face.reasons.some(Boolean)
       ? "Đã đọc ảnh. Hãy kiểm tra những ô được đánh dấu và chỉnh màu nếu cần."
-      : "Đã đọc chín ô. So sánh với khối thật rồi lưu mặt này.";
+      : "Đã đọc chín ô. So sánh với khối thật rồi lưu mặt này.");
     updateGrid();
+    saveDraft();
+    (cells[suggestedCell] || cells.find((cell) => !cell.disabled && cell.hasAttribute("data-rb-scan-uncertain")) || cells[0]).focus();
   }
 
   async function readPhoto(file) {
@@ -379,6 +436,7 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
   });
   listen(find("pick"), "click", () => photo.click());
   listen(find("close"), "click", () => { dispose(); onClose?.(); });
+  if (onManual) listen(find("manual"), "click", () => { const draft = snapshot(); dispose(); onManual(draft); });
   listen(video, "loadeddata", updateCapture);
   listen(video, "playing", updateCapture);
   listen(find("capture"), "click", () => {
@@ -390,37 +448,73 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
     photo.value = "";
     readPhoto(file);
   });
+  function paintSticker(index, color) {
+    if (index < 0 || index === 4) return;
+    const face = faces[current];
+    face.colors[index] = color;
+    face.reasons[index] = "";
+    face.candidates[index] = [];
+    suggestedCell = face.candidates.findIndex((options, index) => index !== 4 && options.length > 1);
+    face.accepted = false;
+    closeRotation();
+    updateGrid();
+    saveDraft();
+  }
+
   listen(panel, "click", (event) => {
     const faceButton = event.target.closest("[data-rb-scan-face], [data-rb-scan-edit]");
     const colorButton = event.target.closest("[data-rb-scan-color]");
     const sticker = event.target.closest("[data-rb-scan-cell]");
+    const alternative = event.target.closest("[data-rb-scan-alternative]");
     if (faceButton) selectFace(faceButton.dataset.rbScanFace || faceButton.dataset.rbScanEdit, true);
     if (colorButton) {
       selected = colorButton.dataset.rbScanColor;
       updateGrid();
     }
-    if (sticker && !sticker.disabled) {
-      const index = Number(sticker.dataset.rbScanCell);
-      const face = faces[current];
-      face.colors[index] = selected;
-      face.reasons[index] = "";
-      face.accepted = false;
-      updateGrid();
+    if (sticker && !sticker.disabled) paintSticker(Number(sticker.dataset.rbScanCell), selected);
+    if (alternative) {
+      const index = suggestedCell;
+      paintSticker(index, alternative.dataset.rbScanAlternative);
+      (cells[suggestedCell] || cells[index])?.focus();
     }
   });
   listen(find("rotate"), "click", () => {
+    const grid = find("rotated");
+    grid.replaceChildren(...rotateScanFace(faces[current].colors).map((color) => {
+      const tile = document.createElement("i");
+      swatch(tile, color);
+      return tile;
+    }));
+    find("rotation").hidden = false;
+    find("rotate").setAttribute("aria-expanded", "true");
+    find("apply-rotation").focus();
+  });
+  listen(find("cancel-rotation"), "click", () => {
+    closeRotation();
+    find("rotate").focus();
+  });
+  listen(find("apply-rotation"), "click", () => {
     const face = faces[current];
     face.colors = rotateScanFace(face.colors);
     face.reasons = rotateScanFace(face.reasons);
+    face.candidates = rotateScanFace(face.candidates);
+    suggestedCell = face.candidates.findIndex((options, index) => index !== 4 && options.length > 1);
     face.accepted = false;
+    closeRotation();
     updateGrid();
+    saveDraft();
+    find("rotate").focus();
   });
   listen(find("accept-face"), "click", () => {
     faces[current].accepted = true;
+    if (sampledCenter) references[current] = sampledCenter;
     const start = SCAN_ORDER.indexOf(current) + 1;
     const next = [...SCAN_ORDER.slice(start), ...SCAN_ORDER.slice(0, start)].find((face) => !faces[face].accepted);
     if (next) selectFace(next, true);
-    else showReview();
+    else {
+      saveDraft();
+      showReview();
+    }
   });
   listen(find("review"), "click", showReview);
   listen(find("confirm"), "click", () => {
@@ -436,6 +530,8 @@ export function mountRubikScan(host, { signal, initial, onConfirm, onClose } = {
   });
   signal?.addEventListener("abort", dispose, { once: true });
   selectFace(current);
-  find("title").focus();
+  if (!photoFile && draft?.accepted?.length === SCAN_ORDER.length) showReview();
+  else find("title").focus();
+  if (photoFile) readPhoto(photoFile);
   return dispose;
 }

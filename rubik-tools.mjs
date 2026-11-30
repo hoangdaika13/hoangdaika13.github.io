@@ -1,8 +1,9 @@
 import { CFOP_STAGES, cfopWeeklySolves, completeSplitMarks, recentCfopComparison, splitDurations } from "./rubik-timing.mjs?v=1";
 import * as engine from "./rubik-engine.mjs?v=6";
-import { mountTrainer } from "./rubik-trainer.mjs?v=6";
-import { averageOf, formatTime, inspectionPenalty, mergeRecords, saveSolveDrill, solveScore, validRecord } from "./rubik-progress.mjs?v=5";
-import { cubeSize, defaultScramble, diagram, mountPlayer, whiteBottomSticker } from "./rubik-player.mjs?v=7";
+import { mountTrainer } from "./rubik-trainer.mjs?v=7";
+import { averageOf, formatTime, inspectionPenalty, mergeRecords, saveSolveDraft, saveSolveDrill, saveSolveSession, solveScore, validRecord } from "./rubik-progress.mjs?v=6";
+import { cubeSize, defaultScramble, diagram, mountPlayer, whiteBottomSticker } from "./rubik-player.mjs?v=8";
+import { mountPhysicalGuide } from "./rubik-physical-guide.mjs?v=1";
 
 import { orientSolverState, solutionCheckpoints, solutionSegment } from "./rubik-solve-guide.mjs?v=1";
 
@@ -42,15 +43,23 @@ function solver(container, context) {
   const tiles = [...engine.solvedFaces(3)].map((color, i) => i % 9 === 4 ? color : "");
   let pending;
   let rendered;
+  let guide;
   let scan;
+  const blankTiles = [...tiles];
+  if (context.value.solveDraft) tiles.splice(0, tiles.length, ...context.value.solveDraft.facelets);
   const emptyResult = '<h3>Lời giải từng nước</h3><div class="rb-solve-empty"><strong>Chuẩn bị khối để giải</strong>' +
     '<p>Quét bằng camera, tô màu sáu mặt hoặc nhập chuỗi xáo để xem lời giải trên mô hình 3D.</p>' +
     link("/rubik/hoc/notation", "Học cách đọc ký hiệu") + '</div>';
   container.innerHTML = '<div class="rb-solver-scanner" data-rb-scan-host hidden></div>' +
+    '<div class="rb-controls rb-solver-resume" data-rb-solver-resume hidden>' +
+    '<button type="button" data-rb-resume-draft>Tiếp tục bản nháp</button><button type="button" data-rb-resume-solve>Tiếp tục lời giải</button>' +
+    '<button type="button" data-rb-start-new>Nhập khối mới</button></div>' +
     '<div class="rb-study rb-tool-solver"><form class="rb-panel rb-stack rb-solve-input"><div class="rb-tool-heading">' +
     '<h3>Nhập khối 3×3</h3><label class="rb-field">Cách nhập<select data-which>' +
     '<option value="color">Tô màu sáu mặt</option><option value="scramble">Dán chuỗi xáo</option></select></label></div>' +
-    '<div class="rb-controls"><button class="rb-btn" type="button" data-rb-open-scan aria-expanded="false">Quét bằng camera</button></div>' +
+    '<div class="rb-controls rb-solver-input-choices"><button class="rb-primary" type="button" data-rb-open-scan aria-expanded="false">Quét bằng camera</button>' +
+    '<button type="button" data-rb-solver-pick>Chọn ảnh một mặt</button><input type="file" accept="image/*" data-rb-solver-photo hidden>' +
+    '<button type="button" data-rb-solver-manual>Tô màu thủ công</button></div>' +
     '<div class="rb-stack rb-paint-workspace" data-paint>' + standardHold +
     '<details class="rb-paint-directions"><summary>Cách cầm khối khi tô</summary><p>Nhìn trực diện vào từng mặt. Giữ vàng ở trên khi chuyển qua bốn mặt bên. ' +
     'Khi nhìn mặt trên U, đặt cạnh giáp mặt F ở dưới sơ đồ. Khi nhìn mặt dưới D, đặt cạnh giáp mặt F ở trên sơ đồ. Các ô tâm đã có màu cố định.</p></details>' +
@@ -73,7 +82,7 @@ function solver(container, context) {
     '<button type="button" data-cancel hidden>Hủy</button></div><p class="rb-solve-status" role="status" data-solver-note></p></div>' +
     '</form><aside class="rb-panel rb-stack rb-solve-result" data-result>' + emptyResult + '</aside></div>';
   const get = (selector) => container.querySelector(selector);
-  const form = get("form");
+  const form = get(".rb-solve-input");
   const note = get("[data-solver-note]");
   const result = get("[data-result]");
   const cancel = get("[data-cancel]");
@@ -86,6 +95,32 @@ function solver(container, context) {
   const meter = get("[data-paint-meter]");
   const paintedCount = get("[data-paint-count]");
   const paintProgress = meter.querySelector("progress");
+
+  function updateResume() {
+    const { solveDraft, solveSession } = context.value;
+    const toolbar = get("[data-rb-solver-resume]");
+    toolbar.hidden = Boolean(scan) || !(solveDraft || solveSession);
+    get("[data-rb-resume-draft]").hidden = !solveDraft;
+    get("[data-rb-resume-solve]").hidden = !solveSession || Boolean(rendered);
+  }
+
+  function setDraft(draft) {
+    saveSolveDraft(context.value, draft);
+    context.store.save();
+    updateResume();
+  }
+
+  function rememberPaint(index) {
+    const saved = context.value.solveDraft;
+    if (tiles.every((color, i) => color === blankTiles[i])) { setDraft(null); return; }
+    const face = index === undefined ? "F" : engine.FACE_ORDER[Math.floor(index / 9)];
+    const uncertain = saved?.uncertain?.slice();
+    if (uncertain && index !== undefined) uncertain[index] = false;
+    setDraft({
+      facelets: [...tiles], current: face, uncertain: index !== undefined ? uncertain : undefined,
+      accepted: index === undefined ? [] : (saved?.accepted || []).filter((item) => item !== face)
+    });
+  }
 
   function setNote(text, tone = "") {
     note.textContent = text;
@@ -134,10 +169,13 @@ function solver(container, context) {
   }
 
   function clearResult() {
+    guide?.dispose();
+    guide = undefined;
     rendered?.();
     rendered = undefined;
     delete result.dataset.solved;
     result.innerHTML = emptyResult;
+    updateResume();
   }
 
   function changed() {
@@ -171,13 +209,16 @@ function solver(container, context) {
     scanHost.replaceChildren();
     workspace.hidden = false;
     scanLaunch.setAttribute("aria-expanded", "false");
+    updateResume();
     if (refocus) (active.opener.isConnected ? active.opener : scanLaunch).focus();
   }
 
-  async function openScan(opener, initial = tiles, angle) {
+  async function openScan(opener, initial = tiles, angle, { keepDraft = true, photoFile } = {}) {
     closeScan(false);
     const active = { opener, controller: new AbortController() };
     scan = active;
+    updateResume();
+    guide?.persist();
     stop();
     rendered?.pause?.();
     workspace.hidden = true;
@@ -185,18 +226,34 @@ function solver(container, context) {
     scanHost.innerHTML = '<p class="rb-note" role="status">Đang mở công cụ quét…</p>';
     scanLaunch.setAttribute("aria-expanded", "true");
     try {
-      const { mountRubikScan } = await import("./rubik-scan.mjs?v=1");
+      const { mountRubikScan } = await import("./rubik-scan.mjs?v=2");
       if (scan !== active || signal.aborted) return;
       scanHost.replaceChildren();
       active.dispose = mountRubikScan(scanHost, {
-        initial, signal: active.controller.signal,
+        initial, photoFile, signal: active.controller.signal,
+        draft: keepDraft ? context.value.solveDraft : undefined,
+        onDraft: keepDraft ? setDraft : undefined,
+        onManual: keepDraft ? (draft) => {
+          setDraft(draft);
+          closeScan(false);
+          changed();
+          inputMode("color");
+          tiles.splice(0, tiles.length, ...draft.facelets);
+          repaint();
+          get("[data-palette]").focus();
+        } : undefined,
         onConfirm(facelets) {
           if (scan !== active) return;
           closeScan(false);
+          if (keepDraft) setDraft(null);
           installState(facelets, "Đã xác nhận sáu mặt.");
-          solve(facelets, { angle, focusGuide: true });
+          solve(facelets, { angle, focusGuide: true, verified: true });
         },
-        onClose: () => closeScan()
+        onClose: () => {
+          const draft = keepDraft && context.value.solveDraft;
+          if (draft) { tiles.splice(0, tiles.length, ...draft.facelets); repaint(); }
+          closeScan();
+        }
       });
     } catch {
       if (scan === active && !signal.aborted) {
@@ -206,7 +263,7 @@ function solver(container, context) {
     }
   }
 
-  function bindSolution(facelets, solution, moves, angle, focusGuide) {
+  function bindSolution(facelets, solution, moves, angle, focusGuide, { savedSession, verified } = {}) {
     result.dataset.solved = "";
     result.innerHTML = '<div class="rb-tool-heading"><h3>Lời giải từng nước</h3><span class="rb-tool-label">' + moves.length + ' nước xoay</span></div>' +
       (moves.length ? '<div class="rb-solve-hold rb-stack rb-solved-viz">' +
@@ -263,15 +320,47 @@ function solver(container, context) {
       preview.innerHTML = diagram(position.facelets, 3, { whiteBottom: true, labels: context.value.labels, description: "Trạng thái dự kiến tại nước " + position.index });
     }
 
-    rendered = mountPlayer(get("[data-rb-solver-player]"), {
+    const playerHost = get("[data-rb-solver-player]");
+    rendered = mountPlayer(playerHost, {
       puzzle: "3x3x3", facelets, algorithm: solution, labels: context.value.labels, twoD: context.value.twoD, whiteBottom: true,
       angle, walkPhysical: true, onSaveLoop: saveLoop,
-      onPosition: syncComparison
+      onPosition(position) {
+        syncComparison(position);
+        guide?.update(position);
+      }
     });
+    if (savedSession?.index) rendered.seek(savedSession.index);
+    const mode = savedSession?.mode || "step";
+    const checkpoint = savedSession?.checkpoint || (verified ? { index: 0, faces: [...engine.FACE_ORDER] } : undefined);
+    function persistPosition(position, view = mode, point = checkpoint) {
+      const existing = context.value.solveSession;
+      const angle = position.angle && [position.angle[0], ((position.angle[1] % 360) + 540) % 360 - 180];
+      if (existing?.facelets === facelets && existing.algorithm === solution && existing.index === position.index &&
+        existing.mode === view && (existing.angle || []).join() === (angle || []).join() &&
+        existing.checkpoint?.index === point?.index &&
+        (existing.checkpoint?.faces || []).join() === (point?.faces || []).join()) return;
+      if (saveSolveSession(context.value, { facelets, algorithm: solution, index: position.index, angle, mode: view, checkpoint: point })) {
+        context.store.save();
+      }
+    }
+    persistPosition(rendered.getPosition());
+    if (moves.length) {
+      guide = mountPhysicalGuide(playerHost, {
+        player: rendered, facelets, moves, mode, checkpoint,
+        onPersist: persistPosition,
+        onVerifyAll() {
+          const position = rendered.getPosition();
+          openScan(get("[data-rb-check-trigger]"), position.facelets, position.angle, { keepDraft: false });
+        },
+        onResolve(next, angle, verified) { solve(next, { angle, corrected: true, focusGuide: true, verified }); },
+        onMatch() { context.say("Đã đối chiếu đủ sáu mặt."); }
+      });
+    }
+    updateResume();
     get("[data-rb-hold-confirm]")?.addEventListener("click", (event) => {
       event.currentTarget.disabled = true;
       event.currentTarget.textContent = "Đã xác nhận hướng cầm";
-      get("[data-rb-hold-note]").textContent = "Làm từng nước theo chỉ dẫn rồi bấm Tiến một nước. Bấm Phát để xem mô phỏng chạy chậm.";
+      get("[data-rb-hold-note]").textContent = "Làm theo chỉ dẫn và bấm Đã xoay. Bạn có thể kiểm tra khối bằng camera trước khi tiếp tục.";
       get('[data-rb-solver-player] [data-player="next"]')?.focus();
     }, { signal });
     get("[data-copy]")?.addEventListener("click", async () => {
@@ -312,7 +401,7 @@ function solver(container, context) {
     get("[data-rb-reconcile-scan]").addEventListener("click", (event) => {
       rendered?.pause?.();
       const position = rendered?.getPosition?.();
-      openScan(event.currentTarget, position?.facelets || facelets, position?.angle);
+      openScan(event.currentTarget, position?.facelets || facelets, position?.angle, { keepDraft: false });
     }, { signal });
     get("[data-rb-reconcile-form]").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -339,7 +428,7 @@ function solver(container, context) {
     if (focusGuide) (get("[data-rb-hold-confirm]") || compare.querySelector("summary")).focus();
   }
 
-  async function solve(raw, { angle, corrected = false, focusGuide = false } = {}) {
+  async function solve(raw, { angle, corrected = false, focusGuide = false, verified = false } = {}) {
     if (pending || signal.aborted) return;
     clearResult();
     clearValidation();
@@ -364,7 +453,8 @@ function solver(container, context) {
       const moves = engine.parseMoves(solution, 3);
       if (!engine.isSolved(engine.applyMoves(facelets, moves, 3), 3)) throw new Error("Không thể xác nhận kết quả.");
       setNote(moves.length ? "Đã kiểm tra lời giải trên trạng thái vừa nhập." : "Khối của bạn đã được giải.", "success");
-      bindSolution(facelets, solution, moves, angle, focusGuide);
+      if (!corrected && context.value.solveDraft) setDraft(null);
+      bindSolution(facelets, moves.join(" "), moves, angle, focusGuide, { verified });
     } catch (error) {
       if (!request.signal.aborted && !signal.aborted) setNote(error.message || "Chưa tìm được lời giải. Hãy thử lại.", "error");
     } finally {
@@ -377,18 +467,26 @@ function solver(container, context) {
     if (!button) return;
     if (button === scanLaunch) {
       openScan(button, which.value === "color" ? [...tiles] : undefined);
+    } else if (button.hasAttribute("data-rb-solver-pick")) {
+      get("[data-rb-solver-photo]").click();
+    } else if (button.hasAttribute("data-rb-solver-manual")) {
+      inputMode("color");
+      get("[data-palette]").focus();
     } else if (button.hasAttribute("data-palette")) {
       palette = button.dataset.palette;
       for (const tile of form.querySelectorAll("[data-palette]")) tile.setAttribute("aria-pressed", String(tile === button));
     } else if (button.hasAttribute("data-tile")) {
-      tiles[Number(button.dataset.tile)] = palette;
+      const index = Number(button.dataset.tile);
+      tiles[index] = palette;
       changed();
       repaint();
+      rememberPaint(index);
     } else if (button.matches("[data-fill], [data-clear]")) {
       const fill = button.hasAttribute("data-fill");
       for (const i of tiles.keys()) tiles[i] = fill || i % 9 === 4 ? engine.FACE_ORDER[Math.floor(i / 9)] : "";
       changed();
       repaint();
+      rememberPaint();
     } else if (button.hasAttribute("data-sample")) {
       input.value = engine.scramble(3);
       changed();
@@ -429,7 +527,45 @@ function solver(container, context) {
       setNote(error.message || "Chuỗi xáo chưa hợp lệ.", "error");
     }
   }, { signal });
-  context.cleanups.push(() => { closeScan(false); pending?.abort(); rendered?.(); });
+  get("[data-rb-solver-photo]").addEventListener("change", (event) => {
+    const [photoFile] = event.target.files;
+    event.target.value = "";
+    if (photoFile) openScan(get("[data-rb-solver-pick]"), tiles, undefined, { photoFile });
+  }, { signal });
+  get("[data-rb-resume-draft]").addEventListener("click", (event) => openScan(event.currentTarget), { signal });
+
+  function resumeSolve(focus = false) {
+    const savedSession = context.value.solveSession;
+    if (!savedSession) return;
+    clearResult();
+    setNote("Đã khôi phục phiên giải trên thiết bị này.", "success");
+    const { facelets, algorithm, angle } = savedSession;
+    bindSolution(facelets, algorithm, engine.parseMoves(algorithm, 3), angle, focus, { savedSession });
+  }
+
+  get("[data-rb-resume-solve]").addEventListener("click", () => resumeSolve(true), { signal });
+  get("[data-rb-start-new]").addEventListener("click", () => {
+    if (!window.confirm("Bắt đầu khối mới và xóa bản nháp cùng vị trí giải hiện tại?")) return;
+    closeScan(false);
+    changed();
+    saveSolveSession(context.value, null);
+    setDraft(null);
+    input.value = "";
+    inputMode("color");
+    tiles.splice(0, tiles.length, ...blankTiles);
+    repaint();
+    scanLaunch.focus();
+  }, { signal });
+  context.cleanups.push(() => {
+    closeScan(false);
+    pending?.abort();
+    guide?.persist();
+    guide?.dispose();
+    rendered?.();
+  });
+  repaint();
+  resumeSolve();
+  updateResume();
 }
 
 function timer(container, context) {

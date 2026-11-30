@@ -729,6 +729,7 @@ async function check(browser, mobile) {
     await page.locator("[data-solver-note]").filter({ hasText: "Đã kiểm tra lời giải" }).waitFor({ timeout: 40000 });
     const solverPlayer = page.locator("[data-rb-solver-player]");
     await solverPlayer.locator(".rb-board").waitFor();
+    await solverPlayer.locator('[data-rb-solve-mode="timeline"]').click();
     await noOverflow(page);
     const solverTimeline = solverPlayer.locator(".rb-token-list");
     const solutionEnd = solverTimeline.locator("[data-player-step]").last();
@@ -1206,6 +1207,7 @@ async function prepareScanCamera(context, cells) {
         context.fillRect(index % 3 * 120 + 4, Math.floor(index / 3) * 120 + 4, 112, 112);
       });
     };
+    window.qaSetCameraFace = makeFrame;
     navigator.mediaDevices.getUserMedia = async ({ audio, video }) => {
       if (audio || !video) throw new Error("Unexpected capture scope");
       window.qaCameraAttempts += 1;
@@ -1218,7 +1220,7 @@ async function prepareScanCamera(context, cells) {
   }, { fixture: cells.map((code) => SCAN_COLORS[code]) });
 }
 
-async function scanPhoto(page, cells, options = {}) {
+async function scanPhoto(page, cells, options = {}, selector = "scan") {
   const png = await page.evaluate(({ colors, dimIndex, ambiguousIndex }) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 360;
@@ -1231,10 +1233,10 @@ async function scanPhoto(page, cells, options = {}) {
     });
     return canvas.toDataURL("image/png").split(",")[1];
   }, { colors: cells.map((code) => SCAN_COLORS[code]), ...options });
-  await page.locator("[data-rb-scan-photo]").setInputFiles({
+  await page.locator("[data-rb-" + selector + "-photo]").setInputFiles({
     name: "rubik-face.png", mimeType: "image/png", buffer: Buffer.from(png, "base64")
   });
-  await page.locator("[data-rb-scan-image]").waitFor();
+  await page.locator(selector === "solver" ? "[data-rb-scan-image]" : "[data-rb-" + selector + "-image]").waitFor();
 }
 
 function scanSticker(page, index) {
@@ -1256,7 +1258,7 @@ async function scanWorkspace(context, { width, fixture, complete = false, captur
   await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
   await guest(page);
   if (release) {
-    await page.locator('script[src="performance-loader.js?v=751"]').waitFor({ state: "attached" });
+    await page.locator('script[src="performance-loader.js?v=752"]').waitFor({ state: "attached" });
   }
   await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
   await page.locator("[data-rb-open-scan]").click();
@@ -1338,6 +1340,7 @@ async function scanWorkspace(context, { width, fixture, complete = false, captur
   const hold = page.locator("[data-rb-hold-confirm]");
   await hold.click();
   const player = page.locator("[data-rb-solver-player]");
+  await player.locator('[data-rb-solve-mode="timeline"]').click();
   const current = player.locator('[data-player-step][aria-current="step"]');
   await current.waitFor();
   assert.equal(await current.getAttribute("data-player-step"), "0");
@@ -1440,8 +1443,250 @@ async function scanTimer(page, mobile = false) {
   await noOverflow(page);
 }
 
+async function physicalWorkflow(context, { width = 1440, full = false, camera = false, capture = false, live = false } = {}) {
+  const engine = await import("../rubik-engine.mjs");
+  const turns = await import("../rubik-reconcile.mjs");
+  const scrambled = engine.applyMoves(engine.solvedFaces(3), SCAN_SCRAMBLE, 3);
+  const stickers = (state, face) => turns.faceStickers(state, face);
+  if (camera) await prepareScanCamera(context, stickers(scrambled, "F"));
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(30000);
+  await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
+  await guest(page);
+  await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
+  if (live) await page.locator('script[src="performance-loader.js?v=752"]').waitFor({ state: "attached" });
+  if (width === 375) {
+    const [dark, light] = await page.locator(".rb").evaluate((root) => {
+      const dark = getComputedStyle(root).getPropertyValue("--rb-panel").trim();
+      document.body.dataset.appTheme = "light";
+      return [dark, getComputedStyle(root).getPropertyValue("--rb-panel").trim()];
+    });
+    assert.notEqual(dark, light);
+    assert.equal(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+  }
+  const scanner = page.locator(".rb-solver-scanner");
+  const accept = scanner.locator("[data-rb-scan-accept-face]");
+  if (full) {
+    await scanPhoto(page, stickers(scrambled, "F"), {}, "solver");
+    await accept.click();
+    assert.match(await scanner.locator("[data-rb-scan-progress]").textContent(), /1 \/ 6/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator("[data-rb-resume-draft]").click();
+    await scanner.locator('[data-rb-scan-face="R"][aria-current="step"]').waitFor();
+    assert.match(await scanner.locator("[data-rb-scan-progress]").textContent(), /1 \/ 6/);
+    for (const face of SCAN_SEQUENCE.slice(1)) {
+      await scanPhoto(page, stickers(scrambled, face));
+      await accept.click();
+    }
+    await scanner.locator("[data-rb-scan-valid]").waitFor();
+    await scanner.locator("[data-rb-scan-confirm]").click();
+  } else {
+    await page.locator("[data-which]").selectOption("scramble");
+    await page.locator("[data-scramble-form] textarea").fill(SCAN_SCRAMBLE);
+    await page.getByRole("button", { name: "Tìm lời giải" }).click();
+  }
+  await page.locator("[data-rb-hold-confirm]").click({ timeout: 48000 });
+  const player = page.locator("[data-rb-solver-player]");
+  const planned = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
+  assert.equal(engine.applyMoves(scrambled, planned.join(" "), 3), engine.solvedFaces(3));
+  const index = planned.findIndex((move) => !move.endsWith("2"));
+  assert.ok(index >= 0);
+  const position = () => player.locator('[data-player-step][aria-current="step"]').getAttribute("data-player-step");
+  const next = player.locator('[data-player="next"]');
+  while (Number(await position()) < index) await next.click();
+  assert.equal(await next.textContent(), "Đã xoay");
+  const previous = engine.applyMoves(scrambled, planned.slice(0, index), 3);
+  const model = turns.createTurnComparison(previous, planned[index]);
+  const actual = engine.applyMoves(previous, engine.inverseMoves(planned[index], 3), 3);
+  const trigger = player.locator("[data-rb-check-trigger]");
+  const panel = player.locator("[data-rb-check]");
+  const currentFace = () => panel.locator('[data-rb-check-face][aria-current="step"]').getAttribute("data-rb-check-face");
+  const observation = panel.locator("[data-rb-check-report]");
+  const confirm = panel.locator("[data-rb-check-confirm]");
+  const suggested = panel.locator("[data-rb-check-next]");
+  const wrongSolve = player.locator("[data-rb-recovery-solve]");
+  const undo = player.locator("[data-rb-recovery-undo]");
+  const close = panel.locator("[data-rb-check-close]");
+
+  async function readSelected(state, viaCamera, repair = false) {
+    const colors = stickers(state, await currentFace());
+    if (viaCamera) {
+      await page.evaluate((palette) => {
+        window.qaSetCameraFace(palette);
+        window.qaCameraTracks.at(-1)?.requestFrame?.();
+      }, colors.map((color) => SCAN_COLORS[color]));
+      await page.waitForTimeout(140);
+      await panel.locator("[data-rb-check-capture]").click();
+      await panel.locator("[data-rb-check-image]").waitFor();
+    } else {
+      await scanPhoto(page, colors, repair ? { dimIndex: 0 } : {}, "check");
+    }
+    if (repair) {
+      const sticker = panel.locator('[data-rb-check-cell="0"][data-rb-check-uncertain]');
+      await sticker.waitFor();
+      assert.equal(await confirm.isDisabled(), true);
+      await panel.locator('[data-rb-check-color="' + colors[0] + '"]').click();
+      await sticker.click();
+    }
+    assert.deepEqual(await panel.locator("[data-rb-check-cell]").evaluateAll((tiles) => tiles.map((tile) => tile.dataset.color)), colors);
+    await confirm.click();
+  }
+
+  async function identify(state, viaCamera = false) {
+    if (width === 375) await trigger.tap();
+    else await trigger.click();
+    await panel.waitFor();
+    if (viaCamera) {
+      const cameraButton = panel.locator("[data-rb-check-camera]");
+      await cameraButton.click();
+      await panel.locator("[data-rb-check-media]").filter({ hasText: /quyền camera chưa được cấp/i }).waitFor();
+      await cameraButton.click();
+      await panel.locator("[data-rb-check-video]").waitFor();
+    }
+    await readSelected(state, viaCamera);
+    for (let face = 0; face < 5 && !(await wrongSolve.isVisible()); face++) {
+      if (!(await suggested.isVisible())) break;
+      await suggested.click();
+      await readSelected(state, false, viaCamera && face === 0);
+    }
+    await wrongSolve.waitFor();
+    assert.match(await observation.textContent(), /xoay ngược chiều/i);
+  }
+
+  await identify(actual, camera);
+  if (camera) {
+    assert.ok(await panel.locator("[data-rb-check-diff]").count());
+    await page.waitForFunction(() => window.qaCameraTracks.length === 1 && window.qaCameraTracks.every((track) => track.readyState === "ended"));
+  }
+  await noOverflow(page);
+  assert.ok((await next.boundingBox()).height >= 44);
+  assert.ok((await trigger.boundingBox()).height >= 44);
+  if (capture) {
+    await panel.locator("[data-rb-check-report]").evaluate((node) => {
+      node.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    await page.screenshot({ path: path.join(output, width === 375 ? "doi-chieu-mobile.png" : "doi-chieu-desktop.png"), animations: "disabled" });
+  }
+
+  if (full) {
+    await undo.click();
+    assert.match(await player.locator("[data-rb-check-message]").textContent(), /để hoàn tác/i);
+    assert.equal(Number(await position()), index);
+    const first = model.initialFace;
+    const report = turns.compareTurnFace(model, { [first]: stickers(model.expected, first) }, first);
+    const hidden = ["U", "D", "F", "B", "L", "R"].map((move) => engine.applyMoves(model.expected, move, 3))
+      .find((state) => stickers(state, first).join("") === stickers(model.expected, first).join("") && report.nextFace &&
+        stickers(state, report.nextFace).join("") !== stickers(model.expected, report.nextFace).join(""));
+    assert.ok(hidden, "fixture has a mismatch hidden from the initial face");
+    await trigger.click();
+    assert.equal(await currentFace(), first);
+    await readSelected(hidden, false);
+    assert.match(await observation.textContent(), /các ô đã quan sát khớp/i);
+    assert.equal(await wrongSolve.isVisible(), false);
+    await suggested.click();
+    await readSelected(hidden, false);
+    assert.ok(await panel.locator("[data-rb-check-diff]").count() > 0);
+    assert.doesNotMatch(await observation.textContent(), /khớp trạng thái dự kiến/);
+    await close.click();
+    await identify(actual);
+  }
+
+  await wrongSolve.click();
+  await wrongSolve.filter({ hasText: /xác nhận khối/i }).click();
+  await page.locator("[data-rb-hold-confirm]").waitFor({ timeout: 48000 });
+  const replacement = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
+  assert.equal(engine.applyMoves(actual, replacement.join(" "), 3), engine.solvedFaces(3));
+  await page.locator("[data-rb-hold-confirm]").click();
+  await trigger.click();
+  const expected = engine.applyMoves(actual, replacement[0], 3);
+  await readSelected(expected, false);
+  await close.click();
+  await next.click();
+  await player.locator("[data-rb-checkpoint]").waitFor();
+  assert.match(await player.locator("[data-rb-checkpoint]").textContent(), /1\/6 mặt/);
+  const holdPanel = player.locator(".rb-physical-hold");
+  await holdPanel.locator("summary").click();
+  await holdPanel.locator("[data-rb-hold-front]").selectOption("R");
+  await holdPanel.locator("[data-rb-hold-show]").click();
+  assert.match(await holdPanel.locator("[data-rb-hold-direction]").textContent(), /Xoay cả khối/i);
+  while ((await holdPanel.locator("[data-rb-hold-show]").textContent()).startsWith("Minh họa")) {
+    await holdPanel.locator("[data-rb-hold-show]").click();
+  }
+  assert.match(await holdPanel.locator("[data-rb-hold-direction]").textContent(), /trắng dưới, vàng trên, xanh dương trước/);
+  assert.equal(Number(await position()), 1);
+  await holdPanel.locator("summary").click();
+
+  const stage = player.locator(".rb-board .rubik-cube-stage");
+  const volume = stage.locator(".rubik-cube-volume");
+  if (full) await dragCube(page, stage, volume, false);
+  const angle = await volume.evaluate((model) => model.style.transform);
+  await player.locator('[data-rb-solve-mode="faces"]').click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await player.locator('.rb-physical-faces .rb-net').waitFor();
+  assert.equal(Number(await position()), 1);
+  await player.locator("[data-rb-checkpoint-jump]").click();
+  assert.equal(await player.getAttribute("data-rb-solve-view"), "faces");
+  await player.locator('[data-rb-solve-mode="timeline"]').click();
+  assert.equal(await volume.evaluate((model) => model.style.transform), angle);
+  await player.locator('[data-player-step="0"]').press("End");
+  assert.equal(Number(await position()), replacement.length);
+  assert.ok(await player.locator(".rubik-cube-cell").evaluateAll((cells) => {
+    const colors = cells.map((cell) => cell.dataset.color);
+    return colors.length === 54 && [0, 9, 18, 27, 36, 45].every((start) =>
+      colors.slice(start, start + 9).every((color) => color === colors[start]));
+  }));
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession.index), replacement.length);
+  await noOverflow(page);
+  assert.deepEqual(errors, []);
+  return page;
+}
+
+async function physicalViewport(browser, width, options = {}) {
+  const { mobile = false, recording = false, ...checks } = options;
+  const size = { width, height: width === 375 ? 960 : 980 };
+  const context = await browser.newContext({
+    viewport: size, serviceWorkers: "block", isMobile: mobile, hasTouch: mobile,
+    ...(width === 375 ? { reducedMotion: "reduce" } : {}),
+    ...(recording ? { recordVideo: { dir: path.join(output, "recordings"), size } } : {})
+  });
+  let video;
+  try {
+    await isolateRequests(context);
+    const page = await physicalWorkflow(context, { width, ...checks });
+    video = page.video();
+    console.log("PASS Rubik physical recovery " + width + "px");
+  } finally {
+    await context.close();
+  }
+  if (video) {
+    await video.saveAs(path.join(output, "doi-chieu-va-giai-tiep.webm"));
+    await video.delete();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserOptions);
+  const physicalMode = process.env.HH_QA_MODE;
+  if (["physical", "physical-desktop", "physical-mobile", "physical-live"].includes(physicalMode)) {
+    try {
+      if (physicalMode === "physical-live") await physicalViewport(browser, 1440, { live: true });
+      else if (physicalMode === "physical-mobile") await physicalViewport(browser, 375, { mobile: true, capture: true });
+      else {
+        await physicalViewport(browser, 1440, { full: true, camera: true, capture: true });
+        if (physicalMode === "physical") {
+          await physicalViewport(browser, 375, { mobile: true, capture: true });
+          await physicalViewport(browser, 820, { mobile: true });
+          if (process.env.HH_QA_VIDEO) await physicalViewport(browser, 1280, { recording: true });
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+    if (physicalMode === "physical") await chromiumZoom((context) => physicalWorkflow(context));
+    return;
+  }
   if (["scan", "scan-desktop", "scan-live"].includes(process.env.HH_QA_MODE)) {
     const mode = process.env.HH_QA_MODE;
     try {
