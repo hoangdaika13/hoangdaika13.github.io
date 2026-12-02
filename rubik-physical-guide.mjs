@@ -87,7 +87,7 @@ function mountHoldPanel(panel, signal) {
 }
 
 export function mountPhysicalGuide(host, { player, facelets, moves, mode: initialMode, checkpoint: initialCheckpoint,
-  onPersist, onResolve, onVerifyAll, onMatch } = {}) {
+  onPersist, onResolve, onVerifyAll, onMatch, onEvidenceChange } = {}) {
   const events = new AbortController();
   const { signal } = events;
   const controls = host.querySelector(".rb-player-controls");
@@ -125,7 +125,8 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
   const feedback = find("[data-rb-check-message]");
   const checkpointPanel = find("[data-rb-checkpoint]");
   const checkpointText = checkpointPanel.querySelector("span");
-  const undoHold = mountHoldPanel(find("details"), signal);
+  const hold = find("details");
+  const undoHold = mountHoldPanel(hold, signal);
   let checkpoint = initialCheckpoint;
   let position = player.getPosition();
   let mode;
@@ -146,10 +147,30 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
     recovery.replaceChildren();
   }
 
+  function getEvidence() {
+    if (!checked || checked.positionIndex !== player.getPosition().index || !checked.report.observedCount) return null;
+    const { coverageFaces, nextFace, status, expectedFits, completeFacelets } = checked.report;
+    const observedFaces = [...coverageFaces];
+    const remainingFaces = [...FACE_ORDER].filter((face) => !observedFaces.includes(face));
+    const validity = completeFacelets && validateFacelets(completeFacelets);
+    return {
+      positionIndex: checked.positionIndex, step: checked.index, observedFaces, remainingFaces, nextFace,
+      scope: remainingFaces.length ? "partial" : "full",
+      reportStatus: status, expectedFits,
+      confirmedFacelets: validity?.ok && validity.facelets === completeFacelets ? completeFacelets : null
+    };
+  }
+
+  function setCheck(next) {
+    if (!checked && !next) return;
+    checked = next;
+    onEvidenceChange?.(getEvidence());
+  }
+
   function closeCheck({ restoreFocus = false, keepReport = false } = {}) {
     if (opened) opened.dispose?.();
     opened = undefined;
-    if (!keepReport) checked = undefined;
+    if (!keepReport) setCheck(undefined);
     cameraHost.hidden = true;
     cameraHost.replaceChildren();
     check.setAttribute("aria-expanded", "false");
@@ -225,8 +246,12 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
           feedback.textContent = "So cả sáu mặt của khối thật với mô hình đề xuất, rồi xác nhận để tính lại.";
           return;
         }
+        const mistake = candidate?.move && candidate.facelets === canContinue ? {
+          before: session.model.before, intendedMove: session.model.move, reportedMove: candidate.move, index: session.index,
+          source: full ? "camera" : "manual", confirmedFacelets: full || undefined
+        } : undefined;
         closeCheck();
-        onResolve(canContinue, player.getPosition().angle, Boolean(full));
+        onResolve(canContinue, player.getPosition().angle, Boolean(full), mistake);
       }, { signal });
     }
     recovery.querySelector("[data-rb-recovery-undo]")?.addEventListener("click", () => {
@@ -243,30 +268,45 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
     }, { signal });
   }
 
-  async function openCheck() {
-    if (opened) { closeCheck({ restoreFocus: true, keepReport: true }); return; }
+  function openHold() {
+    if (signal.aborted) return;
+    if (opened) closeCheck({ keepReport: true });
+    hold.open = true;
+    hold.querySelector("[data-rb-hold-front]").focus();
+  }
+
+  async function openCamera({ face, resume = false } = {}) {
+    if (signal.aborted) return;
+    const suggested = resume ? getEvidence()?.nextFace : undefined;
+    const preferred = typeof face === "string" && Object.hasOwn(SCAN_FACES, face) ? face : suggested;
+    if (opened) {
+      opened.face = preferred || opened.face;
+      opened.dispose?.focusFace(opened.face);
+      return;
+    }
     player.pause();
-    checked = undefined;
     feedback.textContent = "";
     const current = player.getPosition();
     const index = Math.min(current.index, moves.length - 1);
     if (index < 0) return;
     try {
       const model = createTurnComparison(applyMoves(facelets, moves.slice(0, index), 3), moves[index]);
-      const session = { index, model, dispose: undefined };
+      const previous = resume && checked?.positionIndex === current.index && checked.index === index + 1 ? checked : null;
+      if (!previous) setCheck(undefined);
+      const session = { index, model, face: preferred, dispose: undefined };
       opened = session;
       cameraHost.hidden = false;
       check.setAttribute("aria-expanded", "true");
       cameraHost.innerHTML = '<p class="rb-note" role="status">Đang mở đối chiếu…</p>';
-      const { mountCheckCamera } = await import("./rubik-check-camera.mjs?v=1");
+      const { mountCheckCamera } = await import("./rubik-check-camera.mjs?v=2");
       if (opened !== session || signal.aborted) return;
       cameraHost.replaceChildren();
       session.dispose = mountCheckCamera(cameraHost, {
-        signal, face: model.initialFace, expected: model.expected,
+        signal, face: session.face || model.initialFace, expected: model.expected, initialObservations: previous?.observations,
         onObservation(observations, face) {
           if (opened !== session) return;
           const report = compareTurnFace(model, observations, face);
-          checked = { index: session.index + 1, report };
+          setCheck({ positionIndex: current.index, index: session.index + 1, report, observations });
           renderRecovery(report, session, face);
           if (current.index === session.index + 1) {
             acceptCheck(checked.index, report);
@@ -279,11 +319,12 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
           };
         },
         onInvalidate() {
-          checked = undefined;
+          setCheck(undefined);
           clearRecovery();
         },
         onClose: () => closeCheck({ restoreFocus: true, keepReport: true })
       });
+      session.dispose.focusFace(session.face);
     } catch (error) {
       closeCheck({ restoreFocus: true });
       feedback.textContent = error?.message || "Hãy đối chiếu bằng sơ đồ sáu mặt hoặc quét lại toàn bộ khối.";
@@ -295,7 +336,10 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
     feedback.textContent = "";
   }, { capture: true, signal });
   check.setAttribute("aria-expanded", "false");
-  check.addEventListener("click", openCheck, { signal });
+  check.addEventListener("click", () => {
+    if (opened) closeCheck({ restoreFocus: true, keepReport: true });
+    else openCamera();
+  }, { signal });
   modesBar.addEventListener("click", (event) => {
     const button = event.target.closest("[data-rb-solve-mode]");
     if (button) changeMode(button.dataset.rbSolveMode);
@@ -322,6 +366,9 @@ export function mountPhysicalGuide(host, { player, facelets, moves, mode: initia
     update,
     persist,
     closeCheck,
+    getEvidence,
+    openCamera,
+    openHold,
     dispose() {
       clearTimeout(persistTimer);
       closeCheck();

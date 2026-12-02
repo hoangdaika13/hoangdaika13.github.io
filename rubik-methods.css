@@ -1,0 +1,155 @@
+.rb .rb-method-choice {
+  display: grid;
+  min-width: 0;
+  gap: .8rem;
+  margin-block: .75rem;
+  background: linear-gradient(130deg, var(--rb-panel), color-mix(in srgb, var(--rb-accent) 7%, var(--rb-panel)));
+}
+
+.rb-method-choice-body {
+  display: grid;
+  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+  align-items: end;
+  gap: .65rem 1rem;
+}
+.rb-method-choice-body p { margin: 0; }
+.rb-method-choice-body .rb-note { margin-top: .2rem; }
+.rb .rb-method-choice :is(select, button), .rb .rb-method-guide select { min-height: 44px; }
+.rb .rb-method-switch { align-items: end; padding-top: .65rem; border-top: 1px solid var(--rb-line); }
+.rb .rb-method-switch > p { flex-basis: 100%; }
+.rb-method-choice [data-rb-method-status] { margin: 0; }
+
+.rb .rb-method-guide {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: clamp(.7rem, 2vw, 1rem);
+  border: 1px solid var(--rb-line);
+  border-radius: .85rem;
+  background: var(--rb-bg);
+}
+[data-rb-solve-view] > .rb-method-guide { margin-block: .7rem; }
+.rb [data-rb-solve-view]:has([data-rb-check-trigger][aria-expanded="true"]) .rb-method-guide { display: none; }
+.rb-method-guide :is(h4, h5, p) { margin: 0; }
+.rb-method-guide h5 { font-size: 1.04rem; color: var(--rb-text); }
+.rb-method-guide .rb-tool-heading > .rb-field { width: min(100%, 17rem); }
+.rb-method-phase { display: grid; gap: .5rem; min-width: 0; justify-items: start; }
+.rb-method-metric { color: var(--rb-accent); font-size: .86rem; font-weight: 650; }
+.rb-method-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  width: 100%;
+}
+.rb-method-current code {
+  min-width: 2.2rem;
+  padding: .35rem .5rem;
+  border: 1px solid color-mix(in srgb, var(--rb-accent) 36%, var(--rb-line));
+  border-radius: .45rem;
+  background: var(--rb-hover);
+  color: var(--rb-text);
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.rb-method-current span { flex: 1 1 12rem; }
+.rb .rb-method-guide > details { padding-top: .25rem; border-top: 1px solid var(--rb-line); }
+.rb .rb-method-guide summary { min-height: 44px; align-content: center; font-weight: 650; }
+.rb-method-guide dl { display: grid; gap: .25rem; margin: 0 0 .65rem; }
+.rb-method-guide dt { color: var(--rb-text); font-weight: 700; }
+.rb-method-guide dd { margin: 0 0 .35rem; color: var(--rb-muted); }
+.rb-method-checklist { display: grid; gap: .24rem; padding: 0; margin: .6rem 0 0; list-style: none; }
+.rb-method-checklist li { color: var(--rb-muted); }
+.rb-method-checklist li[data-checked="true"] > span:first-child { color: var(--rb-accent); }
+.rb-method-mini-comparison { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; margin-block: .5rem; }
+.rb-method-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1.55rem);
+  gap: .13rem;
+  margin-top: .3rem;
+}
+.rb-method-mini-grid i {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid #132341;
+  border-radius: .27rem;
+  background: var(--rb-method-color);
+  color: #142138;
+  font-size: .95rem;
+  font-style: normal;
+  font-weight: 800;
+}
+.rb-method-mini-grid [data-changed] { box-shadow: inset 0 0 0 2px #fff7dc; }
+.rb-visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+.rb-method-compare {
+  display: grid;
+  gap: .7rem;
+  min-width: 0;
+  padding: clamp(.7rem, 2vw, 1rem);
+  border: 1px solid var(--rb-line);
+  border-radius: .85rem;
+  background: var(--rb-bg);
+}
+.rb-method-compare :is(h4, h5, p) { margin: 0; }
+.rb-compare-method-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .5rem;
+}
+.rb-compare-method-rows article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .7rem;
+  min-width: 0;
+  border: 1px solid var(--rb-line);
+  border-radius: .65rem;
+  background: var(--rb-panel);
+}
+.rb-compare-method-rows article[data-shortest] {
+  border-color: var(--rb-accent);
+  background: var(--rb-hover);
+}
+.rb-compare-method-rows h5 { color: var(--rb-text); font-size: .95rem; }
+.rb-compare-best { margin-top: .3rem; color: var(--rb-accent); font-size: .81rem; font-weight: 700; }
+.rb-method-stage-actions:empty { display: none; }
+.rb .rb-method-stage-actions button { min-height: 44px; }
+.rb-method-guide [data-rb-method-target] .rb-net,
+.rb-solve-drill [data-rb-stage-drill-target] .rb-net {
+  max-width: min(100%, 17rem);
+  margin: .55rem 0;
+}
+.rb .rb-drill-help > summary { min-height: 44px; align-content: center; }
+.rb .rb-drill-help .rb-notation { margin-block: .45rem; }
+
+@media (min-width: 1100px) {
+  .rb .rb-tool-solver:has(> .rb-solve-result[data-solved]) { grid-template-columns: minmax(0, 1fr); }
+  .rb .rb-tool-solver > .rb-solve-result[data-solved] { order: -1; }
+  .rb [data-rb-solve-view]:has(> .rb-method-guide) {
+    display: grid;
+    grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr);
+    gap: .8rem 1.2rem;
+    align-items: start;
+  }
+  .rb [data-rb-solve-view] > .rb-physical-player {
+    position: sticky;
+    top: 7rem;
+    grid-row: 1 / span 2;
+  }
+  .rb [data-rb-solve-view] > :is(.rb-method-guide, .rb-physical-details) {
+    grid-column: 2;
+    margin-block: 0;
+  }
+}
+@media (max-width: 660px) {
+  .rb-method-choice-body { grid-template-columns: minmax(0, 1fr); }
+  .rb-method-switch > label { width: 100%; }
+}

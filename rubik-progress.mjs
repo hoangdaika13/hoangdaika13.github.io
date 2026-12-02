@@ -1,5 +1,9 @@
 import { applyMoves, FACE_ORDER, isSolved, parseMoves, validateFacelets } from "./rubik-engine.mjs?v=6";
 
+import { normalizeSolveStages, solveMethodIds, solveNotationLimit } from "./rubik-solve-method.mjs?v=1";
+import { methodDrillInfo, SOLVE_DRILL_NOTATION_LIMIT } from "./rubik-method-drill.mjs?v=1";
+import { readRubikMistakes } from "./rubik-mistake-practice.mjs?v=1";
+
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/i;
 const STATUSES = ["learning", "known"];
 const DAY = 86_400_000;
@@ -23,7 +27,7 @@ const validHint = (level) => Number.isInteger(level) && level >= 0 && level <= 3
 const validTime = (time) => Number.isFinite(time) && time > 0 && time <= 8.64e15;
 const empty = () => ({
   version: 1, last: {}, lessons: {}, lessonSteps: {}, lessonHints: {}, reviews: {}, sessions: {}, loops: {},
-  history: [], records: [], solveDrills: [], solveDraft: null, solveSession: null, labels: false, twoD: false
+  history: [], records: [], solveDrills: [], mistakes: [], solveDraft: null, solveSession: null, labels: false, twoD: false
 });
 
 export function reviewSessionCount(count) {
@@ -120,11 +124,18 @@ function readLoops(raw) {
 function readSolveDrill(drill) {
   if (!drill || !validKey(drill.id) || !validTime(drill.time) || typeof drill.facelets !== "string" ||
     !/^[URFDLB]{54}$/.test(drill.facelets) || typeof drill.algorithm !== "string" ||
-    !drill.algorithm.trim() || drill.algorithm.length > 600) return null;
+    !drill.algorithm.trim() || drill.algorithm.length > SOLVE_DRILL_NOTATION_LIMIT) return null;
   const { id, time, facelets, algorithm, camera } = drill;
   if ([...FACE_ORDER].some((face, index) => facelets[index * 9 + 4] !== face ||
     [...facelets].filter((color) => color === face).length !== 9)) return null;
+  try {
+    if (!parseMoves(algorithm, 3).length || !validateFacelets(facelets).ok) return null;
+  } catch {
+    return null;
+  }
   const saved = { id, time, facelets, algorithm: algorithm.trim() };
+  const methodInfo = methodDrillInfo(drill);
+  if (methodInfo) Object.assign(saved, { method: methodInfo.method, stageId: methodInfo.stageId });
   if (Number.isFinite(camera?.pitch) && Math.abs(camera.pitch) <= 90 && Number.isFinite(camera.yaw)) {
     saved.camera = { pitch: camera.pitch, yaw: ((camera.yaw % 360) + 540) % 360 - 180 };
   }
@@ -180,7 +191,7 @@ export function saveSolveDraft(state, draft) {
 function readSolveSession(session) {
   if (!versionedSolveEntry(session) || typeof session.facelets !== "string" ||
       !/^[URFDLB]{54}$/.test(session.facelets) || typeof session.algorithm !== "string" ||
-      session.algorithm.length > 600 || !Number.isInteger(session.index) || session.index < 0) return null;
+      session.algorithm.length > solveNotationLimit || !Number.isInteger(session.index) || session.index < 0) return null;
   const { facelets, index, angle, checkpoint } = session;
   if ([...FACE_ORDER].some((face, position) => facelets[position * 9 + 4] !== face) ||
       !validateFacelets(facelets).ok) return null;
@@ -189,7 +200,7 @@ function readSolveSession(session) {
   try {
     const moves = parseMoves(session.algorithm, 3);
     algorithm = moves.join(" ");
-    if (algorithm.length > 600 || index > moves.length || !isSolved(applyMoves(facelets, moves, 3), 3)) return null;
+    if (algorithm.length > solveNotationLimit || index > moves.length || !isSolved(applyMoves(facelets, moves, 3), 3)) return null;
   } catch {
     return null;
   }
@@ -201,6 +212,10 @@ function readSolveSession(session) {
     clean.angle = [angle[0], ((angle[1] % 360) + 540) % 360 - 180];
   }
   const stepCount = algorithm ? algorithm.split(" ").length : 0;
+  if (solveMethodIds.includes(session.method)) {
+    const stages = normalizeSolveStages(session.method, session.stages, stepCount);
+    if (stages.length) Object.assign(clean, { method: session.method, stages });
+  }
   if (Number.isInteger(checkpoint?.index) && checkpoint.index >= 0 && checkpoint.index <= stepCount &&
       Array.isArray(checkpoint.faces)) {
     const faces = [...FACE_ORDER].filter((face) => checkpoint.faces.includes(face));
@@ -257,6 +272,7 @@ export function loadProgress(user, storage) {
     if (raw?.version === 1) {
       value.records = mergeRecords([], Array.isArray(raw.records) ? raw.records : []);
       value.solveDrills = readSolveDrills(raw.solveDrills);
+      value.mistakes = readRubikMistakes(raw.mistakes);
       value.solveDraft = readSolveDraft(raw.solveDraft);
       value.solveSession = readSolveSession(raw.solveSession);
       for (const field of ["last", "lessons", "reviews"]) {

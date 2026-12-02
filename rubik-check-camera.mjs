@@ -11,7 +11,7 @@ function paintColor(node, value) {
   node.style.setProperty("--rb-check-color", COLORS[whiteBottomSticker(value)] || "transparent");
 }
 
-export function mountCheckCamera(host, { signal, face, expected = "", onObservation, onInvalidate, onClose } = {}) {
+export function mountCheckCamera(host, { signal, face, expected = "", initialObservations, onObservation, onInvalidate, onClose } = {}) {
   if (signal?.aborted) return () => {};
   const events = new AbortController();
   const listen = (target, type, callback) => target.addEventListener(type, callback, { signal: events.signal });
@@ -64,6 +64,12 @@ export function mountCheckCamera(host, { signal, face, expected = "", onObservat
     key, { colors: Array.from({ length: 9 }, (_, index) => index === 4 ? key : ""), reasons: Array(9).fill("") }
   ]));
   const confirmed = {};
+  for (const side of SCAN_ORDER) {
+    const colors = initialObservations?.[side];
+    if (typeof colors !== "string" || !/^[URFDLB]{9}$/.test(colors) || colors[4] !== side) continue;
+    confirmed[side] = colors;
+    records[side].colors = [...colors];
+  }
   let current = SCAN_ORDER.includes(face) ? face : "F";
   let color = current;
   let nextFace;
@@ -354,6 +360,13 @@ export function mountCheckCamera(host, { signal, face, expected = "", onObservat
   });
   signal?.addEventListener("abort", dispose, { once: true });
   selectFace(current);
+  if (Object.keys(confirmed).length) updateReport();
   el("heading").focus({ preventScroll: true });
-  return dispose;
+  return Object.assign(dispose, {
+    focusFace(side) {
+      if (closed) return;
+      if (SCAN_ORDER.includes(side) && side !== current) selectFace(side, true);
+      else el("heading").focus();
+    }
+  });
 }

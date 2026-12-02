@@ -1207,13 +1207,14 @@ async function prepareScanCamera(context, cells) {
         context.fillRect(index % 3 * 120 + 4, Math.floor(index / 3) * 120 + 4, 112, 112);
       });
     };
-    window.qaSetCameraFace = makeFrame;
+    let nextFrame = fixture;
+    window.qaSetCameraFace = (colors) => { nextFrame = colors; };
     navigator.mediaDevices.getUserMedia = async ({ audio, video }) => {
       if (audio || !video) throw new Error("Unexpected capture scope");
       window.qaCameraAttempts += 1;
       if (window.qaCameraAttempts === 1) throw new DOMException("Test permission denied", "NotAllowedError");
-      makeFrame(fixture);
       const stream = canvas.captureStream(12);
+      makeFrame(nextFrame);
       window.qaCameraTracks.push(...stream.getTracks());
       return stream;
     };
@@ -1258,7 +1259,7 @@ async function scanWorkspace(context, { width, fixture, complete = false, captur
   await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
   await guest(page);
   if (release) {
-    await page.locator('script[src="performance-loader.js?v=752"]').waitFor({ state: "attached" });
+    await page.locator('script[src="performance-loader.js?v=755"]').waitFor({ state: "attached" });
   }
   await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
   await page.locator("[data-rb-open-scan]").click();
@@ -1376,6 +1377,8 @@ async function scanWorkspace(context, { width, fixture, complete = false, captur
     await reconcile.locator("[data-rb-reconcile-preview] .rb-net").waitFor();
     await reconcile.locator('[name="correction"]').fill(moves[1]);
     await reconcile.locator("[data-rb-reconcile-solve]").click();
+    const correctedState = engine.applyMoves(scrambled, moves.slice(0, 2).join(" "), 3);
+    await page.waitForFunction((expected) => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession.facelets === expected, correctedState);
     await page.locator("[data-rb-hold-confirm]").waitFor();
     const corrected = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
     assert.equal(engine.applyMoves(engine.applyMoves(scrambled, moves.slice(0, 2).join(" "), 3), corrected.join(" "), 3), engine.solvedFaces(3));
@@ -1456,7 +1459,7 @@ async function physicalWorkflow(context, { width = 1440, full = false, camera = 
   await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
   await guest(page);
   await go(page, "/rubik/giai-khoi", "[data-rb-open-scan]");
-  if (live) await page.locator('script[src="performance-loader.js?v=752"]').waitFor({ state: "attached" });
+  if (live) await page.locator('script[src="performance-loader.js?v=755"]').waitFor({ state: "attached" });
   if (width === 375) {
     const [dark, light] = await page.locator(".rb").evaluate((root) => {
       const dark = getComputedStyle(root).getPropertyValue("--rb-panel").trim();
@@ -1513,11 +1516,6 @@ async function physicalWorkflow(context, { width = 1440, full = false, camera = 
   async function readSelected(state, viaCamera, repair = false) {
     const colors = stickers(state, await currentFace());
     if (viaCamera) {
-      await page.evaluate((palette) => {
-        window.qaSetCameraFace(palette);
-        window.qaCameraTracks.at(-1)?.requestFrame?.();
-      }, colors.map((color) => SCAN_COLORS[color]));
-      await page.waitForTimeout(140);
       await panel.locator("[data-rb-check-capture]").click();
       await panel.locator("[data-rb-check-image]").waitFor();
     } else {
@@ -1539,6 +1537,8 @@ async function physicalWorkflow(context, { width = 1440, full = false, camera = 
     else await trigger.click();
     await panel.waitFor();
     if (viaCamera) {
+      const colors = stickers(state, await currentFace());
+      await page.evaluate((palette) => window.qaSetCameraFace(palette), colors.map((color) => SCAN_COLORS[color]));
       const cameraButton = panel.locator("[data-rb-check-camera]");
       await cameraButton.click();
       await panel.locator("[data-rb-check-media]").filter({ hasText: /quyền camera chưa được cấp/i }).waitFor();
@@ -1595,6 +1595,13 @@ async function physicalWorkflow(context, { width = 1440, full = false, camera = 
 
   await wrongSolve.click();
   await wrongSolve.filter({ hasText: /xác nhận khối/i }).click();
+  await page.waitForFunction((expected) => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession.facelets === expected, actual, { timeout: 48000 });
+  const [recoveredMistake] = await page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).mistakes);
+  assert.ok(recoveredMistake, "the confirmed camera correction opens a practice record");
+  assert.equal(recoveredMistake.before, previous);
+  assert.equal(recoveredMistake.intendedMove, planned[index]);
+  assert.equal(engine.applyMoves(previous, recoveredMistake.reportedMove, 3), actual);
+  assert.equal(recoveredMistake.source, "manual", "partial observation relies on explicit confirmation");
   await page.locator("[data-rb-hold-confirm]").waitFor({ timeout: 48000 });
   const replacement = await player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
   assert.equal(engine.applyMoves(actual, replacement.join(" "), 3), engine.solvedFaces(3));
@@ -1666,9 +1673,528 @@ async function physicalViewport(browser, width, options = {}) {
   }
 }
 
+async function methodWorkflow(context, { width = 1440, capture = false, full = true } = {}) {
+  const { applyMoves, solvedFaces } = await import("../rubik-engine.mjs");
+  const initial = applyMoves(solvedFaces(3), SCAN_SCRAMBLE);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(30000);
+  await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
+  await guest(page);
+  await go(page, "/rubik/giai-khoi", "[data-rb-solve-method]");
+  if (width === 375) {
+    const tones = await page.locator(".rb").evaluate((root) => {
+      const dark = getComputedStyle(root).getPropertyValue("--rb-panel");
+      document.body.dataset.appTheme = "light";
+      return [dark, getComputedStyle(root).getPropertyValue("--rb-panel")];
+    });
+    assert.notEqual(tones[0], tones[1]);
+  }
+
+  const method = page.locator("[data-rb-solve-method]");
+  const replan = page.locator("[data-rb-method-apply]");
+  const source = page.locator("[data-rb-method-start]");
+  const player = page.locator("[data-rb-solver-player]");
+  const next = player.locator('[data-player="next"]');
+  const guide = page.locator("[data-rb-method-guide]");
+  const beforeAfter = guide.locator("[data-rb-method-preview]");
+  const phase = guide.locator("[data-rb-method-phase]");
+  const findStages = guide.locator("[data-rb-method-stage]");
+  const planMoves = () => player.locator('[data-player-step]:not([data-player-step="0"])').allTextContents();
+  const index = () => player.locator('[data-player-step][aria-current="step"]').getAttribute("data-player-step").then(Number);
+  const result = (id) => page.locator('[data-result][data-solve-method="' + id + '"]');
+  const persisted = () => page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession);
+
+  assert.deepEqual(await method.locator("option").evaluateAll((items) => items.map(({ value }) => value)), ["beginner", "two-look", "cfop", "zz", "petrus", "fast"]);
+  await method.selectOption("beginner");
+  await page.locator("[data-which]").selectOption("scramble");
+  await page.locator("[data-scramble-form] textarea").fill(SCAN_SCRAMBLE);
+  await page.getByRole("button", { name: "Tìm lời giải", exact: true }).click();
+  await result("beginner").waitFor();
+  const layered = await planMoves();
+  assert.equal(applyMoves(initial, layered), solvedFaces(3));
+  assert.equal(await findStages.locator("option").count(), 8);
+  assert.match(await phase.textContent(), /Dấu cộng trắng/);
+  assert.match(await phase.textContent(), /tâm /);
+  await guide.locator("[data-rb-method-explain] summary").click();
+  assert.ok(await guide.locator("[data-rb-method-checklist] li").count());
+  await beforeAfter.locator("summary").click();
+  await guide.locator(".rb-method-mini-grid [data-changed]").first().waitFor();
+  if (width === 375) await next.tap();
+  else await next.click();
+  assert.equal(await index(), 1);
+  assert.equal((await persisted()).method, "beginner");
+  await noOverflow(page);
+  if (capture) {
+    await phase.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.screenshot({ path: path.join(output, width === 375 ? "tung-nuoc-mobile.png" : "tung-nuoc-desktop.png"), animations: "disabled" });
+  }
+  if (!full) {
+    await method.selectOption("cfop");
+    await replan.click();
+    await result("cfop").waitFor();
+    assert.equal(applyMoves(initial, await planMoves()), solvedFaces(3));
+    assert.deepEqual(errors, []);
+    return page;
+  }
+
+  await method.selectOption("cfop");
+  assert.equal(await result("beginner").count(), 1, "choosing a method previews it until applied");
+  await replan.click();
+  await result("cfop").waitFor();
+  const cfop = await planMoves();
+  assert.notDeepEqual(cfop, layered);
+  assert.equal(applyMoves(initial, cfop), solvedFaces(3));
+  assert.equal(await index(), 0);
+  const saved = await persisted();
+  assert.equal(saved.stages.filter(({ id }) => id.startsWith("f2l-")).length, 4);
+  const pairIndex = saved.stages.findIndex(({ id, start, end }) => id.startsWith("f2l-") && end > start);
+  assert.ok(pairIndex >= 1);
+  await findStages.selectOption(String(pairIndex));
+  assert.match(await phase.textContent(), /F2L/);
+  await guide.locator("[data-rb-method-jump]").click();
+  assert.equal(await index(), saved.stages[pairIndex].start);
+  await next.click();
+  const position = await index();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await result("cfop").waitFor();
+  assert.equal(await method.inputValue(), "cfop");
+  assert.equal(await index(), position);
+  assert.match(await phase.textContent(), /F2L/);
+
+  // Replanning from a correction follows the active method, even if a different selection was previewed.
+  const expectedCorrection = applyMoves(initial, cfop.slice(0, position).concat("U"));
+  await method.selectOption("fast");
+  const reconcile = page.locator("[data-rb-reconcile]");
+  await reconcile.locator("summary").click();
+  await reconcile.locator('[name="correction"]').fill("U");
+  await reconcile.locator("[data-rb-reconcile-solve]").click();
+  await page.waitForFunction((expected) => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession.facelets === expected, expectedCorrection);
+  assert.equal((await persisted()).method, "cfop");
+  assert.equal(applyMoves(expectedCorrection, await planMoves()), solvedFaces(3));
+
+  await next.click();
+  const forecast = applyMoves(expectedCorrection, (await planMoves()).slice(0, await index()));
+  await method.selectOption("fast");
+  await source.selectOption("current");
+  await replan.click();
+  await result("fast").waitFor({ timeout: 47000 });
+  assert.equal((await persisted()).facelets, forecast);
+  assert.equal(applyMoves(forecast, await planMoves()), solvedFaces(3));
+  assert.match(await phase.textContent(), /Giải nhanh/);
+  for (const [id, mark] of [["two-look", /OLL lượt 1/], ["zz", /EOLine/], ["petrus", /2×2×2/]]) {
+    await method.selectOption(id);
+    await source.selectOption("initial");
+    await replan.click();
+    await result(id).waitFor();
+    assert.equal(applyMoves(forecast, await planMoves()), solvedFaces(3));
+    assert.equal(await index(), 0);
+    assert.ok((await findStages.locator("option").allTextContents()).some((title) => mark.test(title)));
+    assert.equal((await persisted()).method, id);
+  }
+  await next.click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await result("petrus").waitFor();
+  assert.equal(await method.inputValue(), "petrus");
+  assert.equal(await index(), 1);
+  await noOverflow(page);
+  assert.deepEqual(errors, []);
+  return page;
+}
+
+async function methodViewport(browser, width, options = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height: 975 }, serviceWorkers: "block",
+    ...(width === 375 ? { isMobile: true, hasTouch: true, reducedMotion: "reduce" } : {})
+  });
+  try {
+    await isolateRequests(context);
+    await methodWorkflow(context, { width, ...options });
+    console.log("PASS Rubik solve methods " + width + "px");
+  } finally {
+    await context.close();
+  }
+}
+
+async function comparisonWorkflow(browser, width, { full = true } = {}) {
+  const engine = await import("../rubik-engine.mjs");
+  const context = await browser.newContext({
+    viewport: { width, height: 960 }, serviceWorkers: "block",
+    ...(width === 375 ? { isMobile: true, hasTouch: true, reducedMotion: "reduce" } : {})
+  });
+  try {
+    await isolateRequests(context);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(30000);
+    await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
+    await guest(page);
+    await go(page, "/rubik/giai-khoi", "[data-rb-solve-method]");
+    if (width === 375) await page.evaluate(() => { document.body.dataset.appTheme = "light"; });
+
+    await page.locator("[data-rb-solve-method]").selectOption("beginner");
+    await page.locator("[data-which]").selectOption("scramble");
+    await page.locator("[data-scramble-form] textarea").fill(SCAN_SCRAMBLE);
+    await page.getByRole("button", { name: "Tìm lời giải", exact: true }).click();
+    const player = page.locator("[data-rb-solver-player]");
+    const next = player.locator('[data-player="next"]');
+    await next.click();
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession);
+    const start = await saved();
+    const current = engine.applyMoves(start.facelets, engine.parseMoves(start.algorithm).slice(0, 1), 3);
+    const open = page.locator("[data-rb-open-comparison]");
+    const panel = page.locator("[data-rb-method-comparison]");
+    await page.locator("[data-rb-compare-base]").selectOption("current");
+    if (width === 375) await open.tap();
+    else await open.click();
+
+    if (full) {
+      await panel.locator("[data-rb-method-compare-stop]").click();
+      assert.match(await panel.locator("[data-rb-method-compare-status]").textContent(), /Đã dừng/);
+      await panel.locator("[data-rb-method-compare-retry]").click();
+    }
+    await panel.locator("[data-rb-method-compare-status]").filter({ hasText: "6/6" }).waitFor({ timeout: 50000 });
+    assert.match(await panel.locator("[data-rb-method-compare-source]").textContent(), /sau 1 nước/);
+    const ready = panel.locator('[data-rb-compare-row][data-status="ready"]');
+    assert.equal(await ready.count(), 6);
+    assert.ok(await ready.locator("[data-rb-compare-best]:visible").count());
+    assert.equal((await saved()).facelets, start.facelets);
+    assert.equal((await saved()).index, 1);
+    await noOverflow(page);
+    if (full) {
+      await panel.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: path.join(output, "so-sanh-sau-phuong-phap.png"), animations: "disabled" });
+    }
+    await panel.locator('[data-rb-compare-use="two-look"]').click();
+    assert.equal((await saved()).method, "two-look");
+    assert.equal((await saved()).facelets, current);
+    assert.equal(engine.applyMoves(current, (await saved()).algorithm), engine.solvedFaces(3));
+    await next.click();
+    const session = await saved();
+    assert.equal(session.index, 1);
+    const methodGuide = page.locator("[data-rb-method-guide]");
+    const phaseIndex = session.stages.findIndex(({ start, end }) => start > 1 && end > start);
+    assert.ok(phaseIndex >= 0);
+    const stage = session.stages[phaseIndex];
+    const moves = engine.parseMoves(session.algorithm);
+    const before = engine.applyMoves(session.facelets, moves.slice(0, stage.start));
+    const stageAlgorithm = moves.slice(stage.start, stage.end).join(" ");
+
+    await methodGuide.locator("[data-rb-method-stage]").selectOption(String(phaseIndex));
+    await methodGuide.locator("[data-rb-method-goal] summary").click();
+    await methodGuide.locator("[data-rb-method-target] .rb-net").waitFor();
+    assert.equal((await saved()).index, 1, "previewing a target must leave the physical solve position alone");
+    await methodGuide.locator("[data-rb-stage-practice]").click();
+    const drill = page.locator("[data-rb-solve-drill-player]");
+    await drill.locator("[data-move]").first().waitFor();
+    const records = await page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveDrills);
+    const record = records.find((entry) => entry.stageId === stage.id);
+    assert.equal(record.method, "two-look");
+    assert.equal(record.algorithm, stageAlgorithm);
+    assert.equal(record.facelets, before);
+    const title = await page.locator(".rb-solve-drill h3").textContent();
+    await page.locator(".rb-drill-help summary").click();
+    await page.locator("[data-rb-stage-drill-target] .rb-net").waitFor();
+    if (full) {
+      for (const move of stageAlgorithm.split(" ")) await drill.locator('[data-move="' + move + '"]').click();
+      await page.waitForFunction(() => /Đã hoàn thành mục tiêu/.test(document.querySelector("[data-rb-solve-drill-player]").textContent));
+    }
+    await noOverflow(page);
+    await page.getByRole("link", { name: "Tiếp tục lời giải" }).click();
+    await player.locator('[data-player-step="1"][aria-current="step"]').waitFor({ state: "attached" });
+    assert.equal((await saved()).index, 1);
+    await go(page, "/rubik/tien-trinh", ".rb-progress-drills");
+    assert.match(await page.locator(".rb-progress-drills").textContent(), new RegExp(title));
+    assert.deepEqual(errors, []);
+    console.log("PASS Rubik compare and stage drill " + width + "px");
+  } finally {
+    await context.close();
+  }
+}
+
+async function tutorWorkflow(context, { width = 1440, full = false, capture = false, practice = false } = {}) {
+  const engine = await import("../rubik-engine.mjs");
+  const comparison = await import("../rubik-reconcile.mjs");
+  if (practice) await context.addInitScript(() => {
+    window.qaRubikSpeech = [];
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => [{ lang: "vi-VN", localService: true }],
+      speak: (utterance) => window.qaRubikSpeech.push({ type: "speak", text: utterance.text, lang: utterance.lang }),
+      cancel: () => window.qaRubikSpeech.push({ type: "cancel" })
+    } });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  });
+  const requests = [];
+  await context.route("**/api/modules/rubik/actions", async (route) => {
+    const data = route.request().postDataJSON();
+    requests.push(data);
+    if (data.question === "Tôi đang ở bước nào?") {
+      return route.fulfill({ status: 200, json: { ok: true, result: {
+        intent: "position", answer: "Hãy đối chiếu màu tâm và các viên ở khe đang được xử lý.", provider: "gemini"
+      } } });
+    }
+    return route.fulfill({ status: 503, json: { error: "Thử đường dự phòng" } });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(30000);
+  await page.goto(site("/rubik/giai-khoi"), { waitUntil: "domcontentloaded" });
+  await guest(page);
+  await go(page, "/rubik/giai-khoi", "[data-rb-solve-method]");
+  if (width === 375) await page.evaluate(() => { document.body.dataset.appTheme = "light"; });
+  await page.locator("[data-rb-solve-method]").selectOption("beginner");
+  await page.locator("[data-which]").selectOption("scramble");
+  await page.locator("[data-scramble-form] textarea").fill(SCAN_SCRAMBLE);
+  await page.getByRole("button", { name: "Tìm lời giải", exact: true }).click();
+  const open = page.locator("[data-rb-ai-open]");
+  if (width === 375) await open.tap();
+  else await open.click();
+  const tutor = page.locator("[data-rb-ai-tutor]");
+  const record = tutor.locator(".rb-ai-record").last();
+  const input = tutor.locator("textarea");
+  const status = tutor.locator("[data-rb-ai-status]");
+  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession);
+  const before = await state();
+  const moves = engine.parseMoves(before.algorithm);
+  const model = page.locator("[data-rb-solver-player]");
+
+  if (practice) {
+    const spoken = () => page.evaluate(() => window.qaRubikSpeech.filter(({ type }) => type === "speak"));
+    const read = model.locator("[data-rb-voice-read]");
+    const automatic = model.locator("[data-rb-voice-toggle]");
+    assert.deepEqual(await spoken(), []);
+    await read.click();
+    const first = await spoken();
+    assert.equal(first.length, 1);
+    assert.equal(first[0].lang, "vi-VN");
+    assert.match(first[0].text, /Bước 1.*Xoay lớp ngoài/);
+    assert.equal(await automatic.getAttribute("aria-pressed"), "false");
+    await automatic.click();
+    assert.equal(await automatic.getAttribute("aria-pressed"), "true");
+    await model.locator('[data-player="next"]').click();
+    assert.match((await spoken()).at(-1).text, /Bước 2/);
+    await automatic.click();
+    const count = (await spoken()).length;
+    const canceled = await page.evaluate(() => window.qaRubikSpeech.filter(({ type }) => type === "cancel").length);
+    assert.ok(canceled >= 2);
+    await model.locator('[data-player="back"]').click();
+    assert.equal((await spoken()).length, count);
+    assert.equal((await state()).index, 0);
+  }
+
+  async function ask(question, expected) {
+    await input.fill(question);
+    await tutor.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await record.locator(".rb-ai-question").filter({ hasText: question }).waitFor();
+    if (expected) await record.locator(".rb-ai-answer").filter({ hasText: expected }).waitFor();
+  }
+
+  await tutor.getByRole("button", { name: "Tôi đang ở bước nào?", exact: true }).click();
+  await record.locator(".rb-ai-answer").filter({ hasText: "Dấu cộng trắng" }).waitFor();
+  await record.locator(".rb-ai-extras").filter({ hasText: "Diễn giải AI" }).waitFor();
+  assert.match(await record.locator(".rb-ai-answer").textContent(), /Cơ bản/);
+  assert.equal(requests[0].context.moveIndex, 0);
+  assert.equal(requests[0].context.currentMove, moves[0]);
+  assert.deepEqual(Object.keys(requests[0].context).sort(), ["currentMove", "method", "moveIndex", "observedFaces", "stageId", "totalMoves"]);
+  assert.equal((await state()).index, 0);
+
+  await ask("Vì sao phải xoay nước này?", /Xoay lớp ngoài/);
+  assert.match(await record.locator(".rb-ai-answer").textContent(), /tâm/);
+  await record.locator(".rb-ai-preview summary").click();
+  await record.locator(".rb-ai-preview .rb-net").first().waitFor();
+  assert.equal((await state()).index, 0);
+
+  await ask("Gợi ý viên cần tìm", /Quan sát|Tìm mặt/);
+  assert.doesNotMatch(await record.locator(".rb-ai-answer").textContent(), /Nước \d+ là/);
+  await record.locator(".rb-ai-extras").filter({ hasText: "AI tạm gián đoạn" }).waitFor();
+  await record.locator("[data-rb-ai-more]").click();
+  assert.match(await record.locator(".rb-ai-answer").textContent(), /Chuẩn bị xoay lớp ngoài/);
+  await record.locator("[data-rb-ai-more]").click();
+  assert.ok((await record.locator(".rb-ai-answer").textContent()).includes(moves[0]));
+  assert.equal(await record.locator("[data-rb-ai-more]").count(), 0);
+
+  if (full) {
+    await ask("Xem chặng số 2", /góc trắng/);
+    await record.locator(".rb-ai-preview summary").click();
+    await record.locator(".rb-ai-preview .rb-net").first().waitFor();
+    assert.equal((await state()).index, 0);
+
+    const turn = comparison.createTurnComparison(before.facelets, moves[0]);
+    const first = turn.initialFace;
+    const initialRead = comparison.compareTurnFace(turn, { [first]: comparison.faceStickers(turn.expected, first) }, first);
+    const hidden = ["U", "D", "F", "B", "L", "R"].map((move) => engine.applyMoves(turn.expected, move, 3))
+      .find((facelets) => comparison.faceStickers(facelets, first).join("") === comparison.faceStickers(turn.expected, first).join("") &&
+        initialRead.nextFace && comparison.faceStickers(facelets, initialRead.nextFace).join("") !==
+          comparison.faceStickers(turn.expected, initialRead.nextFace).join(""));
+    assert.ok(hidden);
+    const camera = page.locator("[data-rb-check]");
+    await page.locator("[data-rb-check-trigger]").click();
+    await camera.waitFor();
+    await scanPhoto(page, comparison.faceStickers(hidden, first), {}, "check");
+    await camera.locator("[data-rb-check-confirm]").click();
+    await camera.locator("[data-rb-check-close]").click();
+    await ask("Camera đã đối chiếu mặt nào?", /1\/6 mặt/);
+    assert.match(await record.locator(".rb-ai-answer").textContent(), /chỉ xác nhận được các ô nhìn thấy/);
+    await record.locator('[data-rb-ai-action="camera"]').click();
+    await camera.locator('[data-rb-check-face="' + initialRead.nextFace + '"][aria-current="step"]').waitFor();
+    await scanPhoto(page, comparison.faceStickers(hidden, initialRead.nextFace), {}, "check");
+    await camera.locator("[data-rb-check-confirm]").click();
+    assert.ok(await camera.locator("[data-rb-check-diff]").count());
+    await camera.locator("[data-rb-check-close]").click();
+    await ask("Tôi vừa đổi cách cầm khối", /trắng dưới, vàng trên/);
+    await record.locator('[data-rb-ai-action="hold"]').click();
+    await model.locator(".rb-physical-hold[open]").waitFor();
+    assert.equal((await state()).index, 0);
+    await model.locator(".rb-physical-hold summary").click();
+  }
+
+  const expectedMove = moves[0];
+  const wrongMove = expectedMove === "R" ? "U" : "R";
+  const corrected = engine.applyMoves(before.facelets, wrongMove, 3);
+  await ask("Tôi vừa xoay " + wrongMove + " thay vì " + expectedMove, /Đối chiếu sơ đồ/);
+  await record.getByRole("button", { name: "Hoàn tác trên khối thật" }).click();
+  assert.match(await status.textContent(), /Trên khối thật/);
+  assert.equal((await state()).facelets, before.facelets);
+  await record.locator("[data-rb-ai-replan]").click();
+  const confirm = record.locator("[data-rb-ai-confirm]");
+  await confirm.waitFor();
+  assert.equal((await state()).facelets, before.facelets);
+  if (capture) {
+    const form = tutor.locator(".rb-ai-form");
+    await form.evaluate((node) => node.scrollIntoView({ block: "end", behavior: "instant" }));
+    await page.screenshot({ path: path.join(output, width === 375 ? "tro-ly-rubik-mobile.png" : "tro-ly-rubik-desktop.png"), animations: "disabled" });
+  }
+  await confirm.click();
+  await page.waitForFunction((facelets) => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).solveSession.facelets === facelets, corrected);
+  assert.equal(engine.applyMoves(corrected, (await state()).algorithm, 3), engine.solvedFaces(3));
+  assert.equal((await state()).method, "beginner");
+
+  if (practice) {
+    const getMistakes = () => page.evaluate(() => JSON.parse(localStorage.getItem("hh.rubik.v1.guest")).mistakes);
+    const [entry] = await getMistakes();
+    assert.equal(entry.before, before.facelets);
+    assert.equal(entry.intendedMove, expectedMove);
+    assert.equal(entry.reportedMove, wrongMove);
+    assert.equal(entry.source, "manual");
+    assert.equal(entry.completions, 0);
+    await page.locator("[data-rb-recent-mistake] a").click();
+    const exercise = page.locator("[data-rb-mistake-practice]");
+    const exercisePlayer = exercise.locator("[data-rb-mistake-player]");
+    await exercisePlayer.locator('[data-move="' + wrongMove + '"]').click();
+    assert.equal((await getMistakes())[0].completions, 0);
+    await exercisePlayer.locator('[data-player="back"]').click();
+    await exercisePlayer.locator('[data-move="' + expectedMove + '"]').click();
+    const feedback = exercise.locator("[data-rb-mistake-feedback]");
+    await feedback.filter({ hasText: "Đã xoay đúng và lưu" }).waitFor();
+    assert.equal((await getMistakes())[0].completions, 1);
+    await exercise.locator("[data-rb-mistake-preview] summary").click();
+    await exercise.locator(".rb-mistake-figures .rb-net").first().waitFor();
+    await noOverflow(page);
+    if (capture) {
+      if (width === 375) await exercise.evaluate((node) => {
+        node.style.scrollMarginTop = "48px";
+        node.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+      else await exercise.locator(".rb-mistake-guide").evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.screenshot({ path: path.join(output, width === 375 ? "on-nuoc-xoay-mobile.png" : "on-nuoc-xoay-desktop.png"),
+        animations: "disabled" });
+    }
+    await exercise.getByRole("link", { name: "Mở Tiến trình" }).click();
+    const queue = page.locator("[data-rb-mistake-queue]");
+    await queue.locator("[data-rb-mistake-item]").filter({ hasText: "Đúng 1 lượt" }).waitFor();
+    await queue.getByRole("link", { name: "Luyện lại", exact: true }).click();
+    await exercise.waitFor();
+    await exercise.getByRole("link", { name: "Tiếp tục lời giải" }).click();
+    await model.waitFor();
+    assert.equal((await state()).facelets, corrected);
+    assert.equal((await state()).index, 0);
+    assert.deepEqual(errors, []);
+    return page;
+  }
+
+  if (full) {
+    await ask("Phương pháp nào có ít nước?", /sáu lời giải/);
+    await record.locator(".rb-ai-extras").filter({ hasText: /ít nước nhất trong 6 lời giải/ }).waitFor({ timeout: 48000 });
+    await record.locator('[data-rb-ai-action="compare"]').click();
+    await page.locator("[data-rb-method-comparison]").waitFor();
+    await page.locator("[data-rb-method-compare-close]").click();
+  }
+  await model.locator('[data-player="next"]').click();
+  const paused = await state();
+  await ask("Tôi muốn luyện lại chặng này", /Hãy luyện/);
+  await record.locator('[data-rb-ai-action="practice"]').click();
+  await page.locator("[data-rb-solve-drill-player] [data-move]").first().waitFor();
+  await page.getByRole("link", { name: "Tiếp tục lời giải" }).click();
+  await page.locator('[data-rb-solver-player] [data-player-step="1"][aria-current="step"]').waitFor({ state: "attached" });
+  assert.equal((await state()).index, paused.index);
+  assert.equal((await state()).facelets, paused.facelets);
+  await noOverflow(page);
+  assert.deepEqual(errors, []);
+  return page;
+}
+
+async function tutorViewport(browser, width, options) {
+  const context = await browser.newContext({
+    viewport: { width, height: 980 }, serviceWorkers: "block",
+    ...(width === 375 ? { isMobile: true, hasTouch: true, reducedMotion: "reduce" } : {})
+  });
+  try {
+    await isolateRequests(context);
+    await tutorWorkflow(context, { width, ...options });
+    console.log("PASS Rubik " + (options.practice ? "voice and mistake practice " : "AI tutor ") + width + "px");
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserOptions);
   const physicalMode = process.env.HH_QA_MODE;
+  if (["mistake-practice", "mistake-desktop"].includes(physicalMode)) {
+    try {
+      await tutorViewport(browser, 1440, { full: true, capture: true, practice: true });
+      if (physicalMode === "mistake-practice") await tutorViewport(browser, 375, { capture: true, practice: true });
+    } finally {
+      await browser.close();
+    }
+    if (physicalMode === "mistake-practice") await chromiumZoom((context) => tutorWorkflow(context, { practice: true }));
+    return;
+  }
+  if (["tutor", "tutor-desktop"].includes(physicalMode)) {
+    try {
+      await tutorViewport(browser, 1440, { full: true, capture: true });
+      if (physicalMode === "tutor") await tutorViewport(browser, 375, { capture: true });
+    } finally {
+      await browser.close();
+    }
+    if (physicalMode === "tutor") await chromiumZoom((context) => tutorWorkflow(context));
+    return;
+  }
+  if (["compare", "compare-desktop"].includes(physicalMode)) {
+    try {
+      await comparisonWorkflow(browser, 1440);
+      if (physicalMode === "compare") await comparisonWorkflow(browser, 375, { full: false });
+    } finally {
+      await browser.close();
+    }
+    return;
+  }
+  if (["methods", "methods-desktop"].includes(physicalMode)) {
+    try {
+      await methodViewport(browser, 1440, { capture: true });
+      if (physicalMode === "methods") {
+        await methodViewport(browser, 375, { capture: true, full: false });
+        await methodViewport(browser, 820, { full: false });
+      }
+    } finally {
+      await browser.close();
+    }
+    if (physicalMode === "methods") await chromiumZoom((context) => methodWorkflow(context, { full: false }));
+    return;
+  }
   if (["physical", "physical-desktop", "physical-mobile", "physical-live"].includes(physicalMode)) {
     try {
       if (physicalMode === "physical-live") await physicalViewport(browser, 1440, { live: true });

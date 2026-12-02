@@ -2,7 +2,9 @@ import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS, BEGINNER_STAGES } fro
 import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=5";
 import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=6";
 import { CASE_CLIPS, SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
-import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=6";
+import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=8";
+import { methodDrillInfo } from "./rubik-method-drill.mjs?v=1";
+import { mistakeQueue } from "./rubik-mistake-panel.mjs?v=1";
 
 const NAV = [
   ["", "Tổng quan"], ["hoc", "Bắt đầu học"], ["cong-thuc", "Thư viện công thức"],
@@ -846,9 +848,14 @@ function savedDrillsPanel(context) {
   const drills = context.value.solveDrills;
   if (!drills.length) return "";
   return '<article class="rb-panel rb-progress-drills"><h3>Bài luyện từ khối thật</h3><ul class="rb-review-queue">' +
-    drills.map((drill) => '<li><div><strong>' + drill.algorithm.trim().split(/\s+/).length + ' nước · Rubik 3×3</strong><p>' +
-      esc(new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(drill.time)) +
-      '</p></div>' + link("/rubik/giai-khoi?drill=" + encodeURIComponent(drill.id), "Mở bài luyện") + '</li>').join("") +
+    drills.map((drill) => {
+      const method = methodDrillInfo(drill);
+      const moves = drill.algorithm.trim().split(/\s+/).length + " nước";
+      const time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(drill.time);
+      return '<li><div><strong>' + esc(method?.title || moves + " · Rubik 3×3") + '</strong><p>' +
+        esc(method ? method.methodLabel + " · " + moves + " · " + time : time) + '</p></div>' +
+        link("/rubik/giai-khoi?drill=" + encodeURIComponent(drill.id), "Mở bài luyện") + '</li>';
+    }).join("") +
     '</ul></article>';
 }
 
@@ -859,7 +866,7 @@ function progressPage(container, context) {
     '<div class="rb-stats"><div><strong>' + Object.keys(context.value.lessons).length + '</strong><span>Bài đã học</span></div><div><strong>' +
     review.filter((item) => item.status === "known").length + '</strong><span>Công thức đã nhớ</span></div><div><strong>' +
     context.value.records.length + '</strong><span>Lượt bấm giờ</span></div></div>' +
-    reviewDashboard(context) + practiceChart(context) + savedLoopsPanel(context) + savedDrillsPanel(context) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
+    reviewDashboard(context) + practiceChart(context) + savedLoopsPanel(context) + savedDrillsPanel(context) + mistakeQueue({ value: context.value, esc, link }) + '<article class="rb-panel rb-progress-favorites"><h3>Yêu thích</h3><div class="rb-controls">' +
     (CASES.filter((item) => context.value.reviews[item.id]?.favorite).map((item) => link(casePath(item.id), item.name)).join("") || '<p>Chưa lưu công thức yêu thích.</p>') +
     '</div></article><h3>Độ phủ nội dung</h3><div class="rb-progress-grid" data-rb-coverage></div>' +
     '<p class="rb-note">Số có clip được đếm riêng. Bảng này phản ánh dữ liệu đang có trong bản hiện tại.</p></section>';
@@ -957,7 +964,7 @@ export function mountRubik(host, { route = "/rubik", currentUser } = {}) {
     visualization(body.querySelector("[data-rb-free]"), { puzzle, free: true, whiteBottom: true }, context);
   } else if (sections[page]) {
     body.innerHTML = '<section class="rb-section">' + header(...sections[page]) + '<div data-rb-tool role="status">Đang mở công cụ…</div></section>';
-    import("./rubik-tools.mjs?v=8").then(({ mountTool }) => {
+    import("./rubik-tools.mjs?v=11").then(({ mountTool }) => {
       if (!context.alive()) return;
       const panel = body.querySelector("[data-rb-tool]");
       panel.removeAttribute("role");

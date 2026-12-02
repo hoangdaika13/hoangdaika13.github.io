@@ -29,6 +29,7 @@ const { handleOTruyenSource } = require("../../../utils/otruyen-source");
 const { handleOpenBooksSource } = require("../../../utils/open-books-source");
 const handleVietnamLaw = require("../../../utils/vietnam-law-handler");
 const handleMathcore = require("../../../utils/mathcore-handler");
+const handleRubikTutor = require("../../../utils/rubik-tutor-handler");
 const handleUniversity = require("../../../utils/university-handler");
 const handleMultiverse = require("../../../utils/multiverse-handler");
 const handleEducation = require("../../../utils/education-handler");
@@ -1860,6 +1861,7 @@ module.exports = async function handler(req, res) {
   if (req.query.moduleId === "download-center") return downloadCenterAction(req, res);
   if (req.query.moduleId === "vietnam-law") return handleVietnamLaw(req, res);
   if (req.query.moduleId === "mathcore") return handleMathcore(req, res);
+  if (req.query.moduleId === "rubik") return handleRubikTutor(req, res);
   if (req.query.moduleId === "university") return handleUniversity(req, res);
   if (req.query.moduleId === "multiverse") return handleMultiverse(req, res);
   if (req.query.moduleId === "education") return handleEducation(req, res);

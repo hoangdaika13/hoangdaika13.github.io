@@ -3,7 +3,7 @@ import { SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
 import {
   changeReview, isNewReviewLaunch, isReviewDue, recordPractice, recordSessionResult,
   reviewSessionCount, REVIEW_QUEUE_NAMES, REVIEW_SESSION_COUNTS
-} from "./rubik-progress.mjs?v=6";
+} from "./rubik-progress.mjs?v=8";
 import { applyMoves, parseMoves } from "./rubik-engine.mjs?v=6";
 import { loadSpecialPractice } from "./rubik-special.mjs?v=6";
 import { cubeSize, diagram, esc, mountFormulaPreview, mountPlayer, snapshot } from "./rubik-player.mjs?v=8";

@@ -3,7 +3,7 @@
   "functions": {
     "api/modules/*/actions.js": {
       "maxDuration": 30,
-      "includeFiles": "{data/hh-{university,school/university,vietnam-law}/**,node_modules/{pdfjs-dist/{legacy/build/**,package.json,LICENSE},parse5/**,entities/**,@napi-rs/canvas*/**}}"
+      "includeFiles": "{data/hh-{university,school/university,vietnam-law}/**,node_modules/{pdfjs-dist/{legacy/build/**,package.json,LICENSE},parse5/**,entities/**,@napi-rs/canvas*/**},rubik-{engine,method-lessons,*solver*,special,gesture,playback,guidance}.mjs}"
     },
     "api/**/*.js": {
       "maxDuration": 30
