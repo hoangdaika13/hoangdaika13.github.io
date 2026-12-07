@@ -2150,9 +2150,135 @@ async function tutorViewport(browser, width, options) {
   }
 }
 
+async function mistakeSessionViewport(browser, width) {
+  const { applyMoves, solvedFaces } = await import("../rubik-engine.mjs");
+  const { whiteBottomState } = await import("../rubik-player.mjs");
+  const solved = solvedFaces(3);
+  const now = Date.now();
+  const detail = { method: "beginner", stageId: "white-cross", source: "manual", completions: 0 };
+  const repeated = { ...detail, id: "repeat", before: applyMoves(solved, "U L'", 3), intendedMove: "R'",
+    reportedMove: "R", time: now - 3000, occurrences: 4 };
+  const recent = { ...detail, id: "recent", before: applyMoves(solved, "D B", 3), intendedMove: "U'",
+    reportedMove: "U", time: now - 1000, occurrences: 1 };
+  const older = { ...detail, id: "older", before: applyMoves(solved, "F L", 3), intendedMove: "B2",
+    reportedMove: "F2", time: now - 4000, occurrences: 1 };
+  const practiced = { ...detail, id: "reviewed", before: applyMoves(solved, "R2", 3), intendedMove: "R2",
+    reportedMove: "R'", time: now - 2000, occurrences: 6, completions: 1, lastPracticed: now - 500 };
+  const solveSession = { version: 1, facelets: applyMoves(solved, "R U", 3), algorithm: "U' R'", index: 1, mode: "step" };
+  const progressRoute = "/rubik/tien-trinh";
+  const solveRoute = "/rubik/giai-khoi";
+  const sessionRoute = solveRoute + "?on-loi=buoi";
+  const storageKey = "hh.rubik.v1.guest";
+  const context = await browser.newContext({
+    viewport: { width, height: 980 }, serviceWorkers: "block",
+    ...(width === 375 ? { isMobile: true, hasTouch: true, reducedMotion: "reduce" } : {})
+  });
+  try {
+    await isolateRequests(context);
+    await context.addInitScript(({ key, state }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state));
+    }, { key: storageKey, state: { version: 1, mistakes: [recent, practiced, repeated, older], solveSession } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(30000);
+    await page.goto(site(progressRoute), { waitUntil: "domcontentloaded" });
+    await guest(page);
+    const queue = page.locator("[data-rb-mistake-queue]");
+    const form = queue.locator("[data-rb-mistake-session-form]");
+    const session = page.locator("[data-rb-mistake-session]");
+    const position = session.locator("[data-rb-mistake-session-position]");
+    const next = session.locator("[data-rb-mistake-next]");
+    const skip = session.locator("[data-rb-mistake-skip]");
+    const player = session.locator("[data-rb-mistake-player]");
+    const resultPanel = session.locator("[data-rb-mistake-session-results]");
+    const state = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+    const activate = (target) => width === 375 ? target.tap() : target.click();
+    const turn = (move) => activate(player.locator('[data-move="' + move + '"]'));
+    const waitForCase = async (record) => {
+      const board = player.locator(".rubik-cube-stage");
+      await board.waitFor();
+      await page.waitForFunction((colors) => {
+        const cells = document.querySelectorAll("[data-rb-mistake-session] [data-rb-mistake-player] .rubik-cube-cell");
+        return Array.from(cells, (cell) => cell.dataset.color).join("") === colors;
+      }, whiteBottomState(record.before));
+    };
+
+    await go(page, progressRoute, "[data-rb-mistake-session-form]");
+    if (width === 375) await page.evaluate(() => { document.body.dataset.appTheme = "light"; });
+    await form.locator('[name="mode"]').selectOption("priority");
+    await form.locator('[name="limit"]').selectOption("3");
+    await activate(form.locator('button[type="submit"]'));
+    await page.waitForURL((url) => url.hash === "#" + sessionRoute);
+    await waitForCase(repeated);
+    assert.match(await position.textContent(), /1\s*\/\s*3/);
+    assert.deepEqual((await state()).mistakeSession.ids, ["repeat", "recent", "older"]);
+    assert.deepEqual((await state()).mistakeSession.results, {});
+    await noOverflow(page);
+    await turn(repeated.reportedMove);
+    assert.deepEqual((await state()).mistakeSession.results, {});
+    await activate(player.locator('[data-player="back"]'));
+    await turn(repeated.intendedMove);
+    await next.click({ trial: true });
+    const first = await state();
+    assert.deepEqual(first.mistakeSession.results, { repeat: "correct" });
+    assert.equal(first.mistakes.find(({ id }) => id === repeated.id).completions, 1);
+    assert.deepEqual(first.solveSession, solveSession);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForCase(recent);
+    assert.match(await position.textContent(), /2\s*\/\s*3/);
+    await activate(skip);
+    await waitForCase(older);
+    assert.match(await position.textContent(), /3\s*\/\s*3/);
+    assert.deepEqual((await state()).mistakeSession.results, { repeat: "correct", recent: "skipped" });
+    assert.equal((await state()).mistakes.find(({ id }) => id === recent.id).completions, 0);
+    if (width === 375) assert.ok((await skip.boundingBox()).height >= 44);
+
+    await session.evaluate((node) => {
+      node.style.scrollMarginTop = "56px";
+      node.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    await page.screenshot({ path: path.join(output, "buoi-on-loi-" + width + ".png"), animations: "disabled" });
+
+    await turn(older.intendedMove);
+    await next.click({ trial: true });
+    if (width === 375) await next.tap();
+    else await next.press("Enter");
+    await resultPanel.waitFor();
+    assert.match(await resultPanel.textContent(), /Đúng\s+2\s*·\s*Bỏ qua\s+1/);
+    const finished = await state();
+    assert.deepEqual(finished.mistakeSession.results, { repeat: "correct", recent: "skipped", older: "correct" });
+    assert.deepEqual(Object.fromEntries(finished.mistakes.map(({ id, completions }) => [id, completions])), {
+      recent: 0, reviewed: 1, repeat: 1, older: 1
+    });
+    assert.deepEqual(finished.solveSession, solveSession);
+    await noOverflow(page);
+    await activate(session.getByRole("link", { name: "Tiếp tục lời giải", exact: true }));
+    await page.locator('[data-rb-solver-player] [data-player-step="1"][aria-current="step"]').waitFor({ state: "attached" });
+    const resumed = (await state()).solveSession;
+    assert.equal(resumed.facelets, solveSession.facelets);
+    assert.equal(resumed.index, 1);
+    assert.deepEqual(errors, []);
+    console.log("PASS Rubik mistake study session " + width + "px");
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserOptions);
   const physicalMode = process.env.HH_QA_MODE;
+  if (physicalMode === "mistake-session") {
+    try {
+      await mistakeSessionViewport(browser, 1440);
+      await mistakeSessionViewport(browser, 375);
+    } finally {
+      await browser.close();
+    }
+    return;
+  }
+
   if (["mistake-practice", "mistake-desktop"].includes(physicalMode)) {
     try {
       await tutorViewport(browser, 1440, { full: true, capture: true, practice: true });

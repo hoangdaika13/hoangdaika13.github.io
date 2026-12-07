@@ -2,9 +2,9 @@ import { PUZZLES as BASE_PUZZLES, LESSONS as BASE_LESSONS, BEGINNER_STAGES } fro
 import { LARGE_PUZZLES, LARGE_LESSONS } from "./rubik-large-lessons.mjs?v=5";
 import { CASES, CASE_GROUPS, getCaseCoverage } from "./rubik-cases.mjs?v=6";
 import { CASE_CLIPS, SPECIAL_DIAGRAMS } from "./rubik-media.mjs?v=3";
-import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=8";
+import { changeReview, isReviewDue, loadProgress, practiceWeeks } from "./rubik-progress.mjs?v=9";
 import { methodDrillInfo } from "./rubik-method-drill.mjs?v=1";
-import { mistakeQueue } from "./rubik-mistake-panel.mjs?v=1";
+import { bindMistakeQueue, mistakeQueue } from "./rubik-mistake-panel.mjs?v=2";
 
 const NAV = [
   ["", "Tổng quan"], ["hoc", "Bắt đầu học"], ["cong-thuc", "Thư viện công thức"],
@@ -871,6 +871,7 @@ function progressPage(container, context) {
     '</div></article><h3>Độ phủ nội dung</h3><div class="rb-progress-grid" data-rb-coverage></div>' +
     '<p class="rb-note">Số có clip được đếm riêng. Bảng này phản ánh dữ liệu đang có trong bản hiện tại.</p></section>';
   mountPracticeChart(container, context);
+  bindMistakeQueue(container, context);
   const coverage = container.querySelector("[data-rb-coverage]");
   coverage.innerHTML = PUZZLES.map((puzzle) => {
       const rows = covered.filter((group) => group.puzzle === puzzle.id);
@@ -964,7 +965,7 @@ export function mountRubik(host, { route = "/rubik", currentUser } = {}) {
     visualization(body.querySelector("[data-rb-free]"), { puzzle, free: true, whiteBottom: true }, context);
   } else if (sections[page]) {
     body.innerHTML = '<section class="rb-section">' + header(...sections[page]) + '<div data-rb-tool role="status">Đang mở công cụ…</div></section>';
-    import("./rubik-tools.mjs?v=11").then(({ mountTool }) => {
+    import("./rubik-tools.mjs?v=12").then(({ mountTool }) => {
       if (!context.alive()) return;
       const panel = body.querySelector("[data-rb-tool]");
       panel.removeAttribute("role");

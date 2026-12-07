@@ -3,6 +3,7 @@ import { applyMoves, FACE_ORDER, isSolved, parseMoves, validateFacelets } from "
 import { normalizeSolveStages, solveMethodIds, solveNotationLimit } from "./rubik-solve-method.mjs?v=1";
 import { methodDrillInfo, SOLVE_DRILL_NOTATION_LIMIT } from "./rubik-method-drill.mjs?v=1";
 import { readRubikMistakes } from "./rubik-mistake-practice.mjs?v=1";
+import { readMistakeSession } from "./rubik-mistake-session.mjs?v=1";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/i;
 const STATUSES = ["learning", "known"];
@@ -27,7 +28,8 @@ const validHint = (level) => Number.isInteger(level) && level >= 0 && level <= 3
 const validTime = (time) => Number.isFinite(time) && time > 0 && time <= 8.64e15;
 const empty = () => ({
   version: 1, last: {}, lessons: {}, lessonSteps: {}, lessonHints: {}, reviews: {}, sessions: {}, loops: {},
-  history: [], records: [], solveDrills: [], mistakes: [], solveDraft: null, solveSession: null, labels: false, twoD: false
+  history: [], records: [], solveDrills: [], mistakes: [], mistakeSession: null, solveDraft: null, solveSession: null,
+  labels: false, twoD: false
 });
 
 export function reviewSessionCount(count) {
@@ -273,6 +275,7 @@ export function loadProgress(user, storage) {
       value.records = mergeRecords([], Array.isArray(raw.records) ? raw.records : []);
       value.solveDrills = readSolveDrills(raw.solveDrills);
       value.mistakes = readRubikMistakes(raw.mistakes);
+      value.mistakeSession = readMistakeSession(raw.mistakeSession, value.mistakes);
       value.solveDraft = readSolveDraft(raw.solveDraft);
       value.solveSession = readSolveSession(raw.solveSession);
       for (const field of ["last", "lessons", "reviews"]) {

@@ -1,12 +1,12 @@
 import { CFOP_STAGES, cfopWeeklySolves, completeSplitMarks, recentCfopComparison, splitDurations } from "./rubik-timing.mjs?v=1";
 import * as engine from "./rubik-engine.mjs?v=6";
-import { mountTrainer } from "./rubik-trainer.mjs?v=9";
-import { averageOf, formatTime, inspectionPenalty, mergeRecords, saveSolveDraft, saveSolveDrill, saveSolveSession, solveScore, validRecord } from "./rubik-progress.mjs?v=8";
+import { mountTrainer } from "./rubik-trainer.mjs?v=10";
+import { averageOf, formatTime, inspectionPenalty, mergeRecords, saveSolveDraft, saveSolveDrill, saveSolveSession, solveScore, validRecord } from "./rubik-progress.mjs?v=9";
 import { cubeSize, defaultScramble, diagram, mountPlayer, whiteBottomSticker } from "./rubik-player.mjs?v=8";
 import { mountPhysicalGuide } from "./rubik-physical-guide.mjs?v=3";
 import { mountRubikTutor } from "./rubik-ai-tutor.mjs?v=1";
 import { mountRubikStepVoice } from "./rubik-step-voice.mjs?v=1";
-import { mistakePath, mountMistakePractice } from "./rubik-mistake-panel.mjs?v=1";
+import { mistakePath, mountMistakePractice, mountMistakeSession } from "./rubik-mistake-panel.mjs?v=2";
 import { recordRubikMistake } from "./rubik-mistake-practice.mjs?v=1";
 import { getRubikAssistantContext } from "./rubik-ai-intents.mjs?v=1";
 import { mountMethodGuide } from "./rubik-method-guide.mjs?v=1";
@@ -57,6 +57,10 @@ function openSolveDrill(container, context, id) {
 
 function solver(container, context) {
   const { esc, link, signal } = context;
+  if (context.params?.get("on-loi") === "buoi") {
+    mountMistakeSession(container, context);
+    return;
+  }
   const mistakeId = context.params?.get("mistake");
   if (mistakeId) {
     mountMistakePractice(container, context, mistakeId);
