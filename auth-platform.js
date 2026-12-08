@@ -4,10 +4,14 @@
   const GUEST_KEY = "hh.auth.guest";
   const LAST_PROFILE_KEY = "hh.auth.last-profile";
   const STREAK_KEY = "hh.auth.login-streak";
-  // Only a valid, explicit Study Together invitation survives the guest/login entry.
-  const rubikLearningRoute = () =>
-    /^#\/rubik(?:\/(?:hoc|cong-thuc|mo-phong|giai-khoi|luyen-tap|dong-ho|tien-trinh)(?:\/[a-z0-9-]{1,60})?)?(?:\?[a-z0-9=&_%+.-]*)?$/i.test(location.hash)
-      ? location.hash : "";
+  const PUBLIC_FEATURE_ROUTES = new Set([
+    "#/learn", "#/english", "#/mathcore", "#/university", "#/vietnam-law", "#/all-game", "#/media-design", "#/tools"
+  ]);
+  // Preserve existing Rubik subpages and the exact feature links on the public introduction.
+  const rubikLearningRoute = (hash) =>
+    /^#\/rubik(?:\/(?:hoc|cong-thuc|mo-phong|giai-khoi|luyen-tap|dong-ho|tien-trinh)(?:\/[a-z0-9-]{1,60})?)?(?:\?[a-z0-9=&_%+.-]*)?$/i.test(hash)
+      ? hash : "";
+  const publicFeatureRoute = (hash = location.hash) => PUBLIC_FEATURE_ROUTES.has(hash) ? hash : rubikLearningRoute(hash);
   const studyInviteRoute = () => {
     const raw=location.hash.replace(/^#/,"");
     if(raw.split("?")[0]!=="/learn/study-together")return "";
@@ -726,7 +730,7 @@
       const streak = recordLoginStreak();
       gate.classList.add("auth-success");
       setStatus(`${message} · Chuỗi hoạt động ${streak} ngày`, "success");
-      const pendingRoute = sessionStorage.getItem("hh.auth.pending-route") || studyInviteRoute() || rubikLearningRoute() || "#/platform";
+      const pendingRoute = sessionStorage.getItem("hh.auth.pending-route") || studyInviteRoute() || publicFeatureRoute() || "#/platform";
       sessionStorage.removeItem("hh.auth.pending-route");
       finishSessionCheck();
       if (location.hash !== pendingRoute) history.replaceState({}, document.title, `${location.pathname}${location.search}${pendingRoute}`);
@@ -1034,7 +1038,9 @@
       const code = current.searchParams.get("authCode");
       if (!code) return false;
       current.searchParams.delete("authCode");
-      history.replaceState({}, document.title, `${current.pathname}${current.search}${current.hash || "#/platform"}`);
+      const returnTo = publicFeatureRoute(sessionStorage.getItem("hh-auth-return-to") || "");
+      sessionStorage.removeItem("hh-auth-return-to");
+      history.replaceState({}, document.title, `${current.pathname}${current.search}${current.hash || returnTo || "#/platform"}`);
       try {
         setStatus("Đang hoàn tất đăng nhập Google...");
         const result = await api("/api/auth/exchange", { method: "POST", body: JSON.stringify({ code }) });
@@ -1127,7 +1133,7 @@
       sessionStorage.setItem("hh.auth.guest-user", JSON.stringify(guestUser));
       user = guestUser;
       const invite = studyInviteRoute();
-      const guestDestination = invite || rubikLearningRoute() || "#/platform";
+      const guestDestination = invite || publicFeatureRoute() || "#/platform";
       setStatus(invite ? "Đã mở lời mời phòng học. Nhập tên khách để yêu cầu tham gia." : "Đã mở workspace local. Tính năng đồng bộ cần tài khoản.", "info");
       finishSessionCheck();
       if (location.hash !== guestDestination) history.replaceState({}, document.title, `${location.pathname}${location.search}${guestDestination}`);

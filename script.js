@@ -5230,6 +5230,7 @@ function initAppShell() {
   const breadcrumb = byId("appBreadcrumb");
   const pageHeader = byId("appPageHeader");
   const pageActions = byId("appPageActions");
+  const siteTitle = document.title;
   const routeProgress = byId("appRouteProgress");
   const routeAnnouncer = byId("appRouteAnnouncer");
   const cosmicRouteLoader = byId("appCosmicLoader");
@@ -7191,7 +7192,8 @@ function initAppShell() {
     if (routeAnnouncer) routeAnnouncer.textContent = `${pageHeader.querySelector("h1")?.textContent || "Trang"} đã sẵn sàng`;
   };
   const finalizeRouteRender = (route) => {
-    document.title = `${pageHeader.querySelector("h1").textContent} | HH Platform`;
+    const home = ["/platform", "/home"].includes(route.split("?")[0]);
+    document.title = home ? siteTitle : `${pageHeader.querySelector("h1").textContent} | HH Platform`;
     workspace.scrollTop = 0;
     requestAnimationFrame(() => {
       document.querySelector(".app-main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -7526,7 +7528,7 @@ function initAppShell() {
       || routePath === "/music/ambient"
       || routePath === "/system/desktop");
     if (routePath === "/platform") {
-      updatePageHeader("Trang chủ HH Platform", "Vũ trụ công cụ số của bạn — sáng tạo, học tập, làm việc và kết nối.", route);
+      updatePageHeader("Trang chủ HH Platform", "Học tập, tra cứu thông tin, sáng tạo và giải trí trên Hoang8.com.", route);
       mountPlatformHome();
     } else if (isGalaxyHomeRoute) {
       const galaxyHomeMeta = route === "/home"

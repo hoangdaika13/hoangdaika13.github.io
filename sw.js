@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1100";
+const CACHE = "hh-identity-portal-v1101";
+// Previous release: hh-identity-portal-v1100.
 // Previous release: hh-identity-portal-v1099.
 // Previous release: hh-identity-portal-v1098.
 // Previous release: hh-identity-portal-v1097.
@@ -349,12 +350,12 @@ const RUNTIME_ASSETS = [
   "./home-cosmos-motion.css?v=5",
   "./home-cosmos-motion.js?v=3",
   "./platform-home.css?v=9",
-  "./platform-home.js?v=25",
+  "./platform-home.js?v=26",
   "./focus-study-room.css?v=2",
   "./focus-study-room.js?v=1",
   "./",
   "./index.html",
-  "./auth-spiral.css?v=4",
+  "./auth-spiral.css?v=5",
   "./auth-spiral.js?v=5",
   "./auth-spiral-map.mjs?v=2",
   "./auth-spiral-facts.mjs?v=1",
@@ -436,7 +437,7 @@ const RUNTIME_ASSETS = [
   "./settings-studio.css?v=7",
   "./settings-studio.js?v=9",
   "./vendor/pdf-lib.min.js?v=1.17.1",
-  "./script.js?v=307",
+  "./script.js?v=308",
   "./graphic-design-project-context.js?v=1",
   "./graphic-design-capabilities.js?v=2",
   "./vendor/polygon-clipping-0.15.7.umd.min.js?v=0.15.7",
@@ -683,7 +684,7 @@ const RUNTIME_ASSETS = [
   "./assets/brand/hh-galaxy-star-share.png?v=1",
   "./manifest.webmanifest?v=3",
   "./realtime-core.js?v=1",
-  "./auth-platform.js?v=24",
+  "./auth-platform.js?v=25",
   "./auth-experience.js?v=10",
   "./auth-neon-gateway.js?v=35",
   "./auth-h-galaxy.js?v=15",
@@ -1046,7 +1047,7 @@ const CORE = [
   "./all-game-expansion-catalog.js?v=1",
   "./all-game-catalog.js?v=3",
   "./index.html",
-  "./auth-spiral.css?v=4",
+  "./auth-spiral.css?v=5",
   "./auth-spiral.js?v=5",
   "./auth-spiral-map.mjs?v=2",
   "./auth-spiral-facts.mjs?v=1",
@@ -1063,12 +1064,12 @@ const CORE = [
   "./config.js?v=10",
   "./platform-orchestrator.js?v=2",
   "./platform-module-bridge.js?v=2",
-  "./performance-loader.js?v=756",
+  "./performance-loader.js?v=757",
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",
-  "./auth-platform.js?v=24",
-  "./script.js?v=307"
+  "./auth-platform.js?v=25",
+  "./script.js?v=308"
 ];
 // Canvas Lite and the simulation/data kernels are a bounded offline install.
 // Babylon/vendor and actual owner-supplied cinematic pack bytes remain runtime
@@ -1184,6 +1185,8 @@ self.addEventListener("fetch", event => {
   }
 
   if (request.mode === "navigate") {
+    // Standalone pages must never replace the offline application shell.
+    if (url.pathname !== "/" && url.pathname !== "/index.html") return;
     event.respondWith(fetch(request).then(response => {
       if (response.ok && response.type === "basic") {
         const copy = response.clone();

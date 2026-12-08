@@ -161,10 +161,10 @@
     return `<div class="php" data-platform-home>
       <a class="php-skip" href="#php-catalog" data-php-jump="php-catalog">Đến danh mục chức năng</a>
       <section class="php-hero" aria-labelledby="php-title">
-        <div class="php-stardust" aria-hidden="true"></div><div class="php-hero-copy"><span class="php-eyebrow"><i></i> HH PLATFORM · LỚP 2</span>
-        <p class="php-hero-overline">CINEMATIC LIVING COSMOS</p><h1 id="php-title" tabindex="-1">Vũ trụ công cụ số<br><em>của bạn.</em></h1>
-        <p class="php-hero-description">Một trạm chỉ huy thống nhất để sáng tạo, học tập, làm việc và kết nối — mọi điểm đến đều là workspace thật.</p>
-        <div class="php-hero-actions"><button class="php-primary" type="button" data-php-jump="php-catalog">Khám phá ${items.length} chức năng <span aria-hidden="true">↗</span></button>${link("/chat-ai", "Hỏi HH AI ✦", "php-secondary")}</div>
+        <div class="php-stardust" aria-hidden="true"></div><div class="php-hero-copy"><span class="php-eyebrow"><i></i> Hoang8.com · HH Platform</span>
+        <h1 id="php-title" tabindex="-1">Học tập, tra cứu<br><em>và giải trí</em></h1>
+        <p class="php-hero-description">Khám phá lộ trình học, tra điểm chuẩn và văn bản pháp luật, luyện Rubik, chơi game hoặc dùng công cụ sáng tạo trên Hoang8.com.</p>
+        <div class="php-hero-actions"><button class="php-primary" type="button" data-php-jump="php-catalog">Khám phá ${items.length} chức năng <span aria-hidden="true">↗</span></button>${link("/chat-ai", "Hỏi HH AI ✦", "php-secondary")}<a class="php-secondary" href="/gioi-thieu/">Giới thiệu Hoang8.com</a></div>
         <button class="php-resume" type="button" data-php-resume ${resume ? `data-php-route="${escape(resume.route)}"` : 'data-php-jump="php-command"'}>${resume ? `Tiếp tục ${escape(resume.label)}` : "Mở Command Center"} <span aria-hidden="true">${resume ? "↗" : "↓"}</span></button>
         <div class="php-hero-facts"><span><b>${catalog.length}</b> không gian kết nối</span><span><b>${items.length}</b> chức năng trong registry</span><span><b>01</b> trang chủ thống nhất</span></div></div>
         <div class="php-cosmos" role="group" aria-label="Bản đồ sáu nhóm chức năng Lớp 2">

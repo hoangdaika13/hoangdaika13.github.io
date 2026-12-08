@@ -78,12 +78,15 @@ test('legacy storage failure cannot lock navigation or grant an authenticated se
 
 test('email, guest and OAuth fallback choose Platform, preserving explicit resume requests', () => {
   const auth = read('auth-platform.js');
-  assert.match(auth, /sessionStorage.getItem\("hh.auth.pending-route"\) \|\| studyInviteRoute\(\) \|\| "#\/platform"/);
+  assert.match(auth, /sessionStorage.getItem\("hh.auth.pending-route"\) \|\| studyInviteRoute\(\) \|\| publicFeatureRoute\(\) \|\| "#\/platform"/);
   const guest = auth.slice(auth.indexOf('gate.querySelector("[data-guest-login]")'), auth.indexOf('let logoutPending'));
-  assert.match(guest, /guestDestination=studyInviteRoute\(\)\|\|"#\/platform"/);
+  assert.match(guest, /guestDestination = invite \|\| publicFeatureRoute\(\) \|\| "#\/platform"/);
   assert.match(guest, /location.hash !== guestDestination/);
   assert.match(guest, /hh-auth-return-to", location.hash \|\| "#\/platform"/);
   assert.doesNotMatch(guest, /#\/home/);
+  const callback = auth.slice(auth.indexOf('const exchangeOAuthCode'), auth.indexOf('gate.querySelectorAll("[data-auth-tab]")', auth.indexOf('const exchangeOAuthCode')));
+  assert.match(callback, /publicFeatureRoute\(sessionStorage.getItem\("hh-auth-return-to"\)/);
+  assert.match(callback, /current.hash \|\| returnTo \|\| "#\/platform"/);
   const legacyLogin = router.slice(router.indexOf('const handleRegister'), router.indexOf('const handleLogin') + 1500);
   assert.doesNotMatch(legacyLogin, /location.hash = "#\/home"/);
 });
