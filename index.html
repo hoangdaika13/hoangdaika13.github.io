@@ -110,7 +110,7 @@
   <link rel="stylesheet" href="brand-galaxy-logo.css?v=1">
   <link rel="stylesheet" href="galaxy-design-system.css?v=1">
   <link rel="stylesheet" href="galaxy-shell.css?v=9">
-  <link rel="stylesheet" href="auth-spiral.css?v=5">
+  <link rel="stylesheet" href="auth-spiral.css?v=6">
   <!-- Lazy workspace assets are loaded by performance-loader.js. HH School v1 owns /learn; HH English and HH Japanese remain independent routes. -->
   <script src="vercel-observability.js?v=2" defer></script>
   <!-- Compatibility: config.js?v=8 config.js?v=9 -->
@@ -124,6 +124,7 @@
   <script src="all-game-exp-catalog-story.js?v=1" defer></script>
   <script src="all-game-expansion-catalog.js?v=1" defer></script>
   <script src="all-game-catalog.js?v=3" defer></script>
+  <!-- Release v1102: Public task guides and direct guest entry for their tools. -->
   <!-- Release v1101: Public Vietnamese platform introduction, structured site metadata and crawlable navigation. -->
   <!-- Release v1100: Rubik mistake review sessions with resume and per-case results. -->
   <!-- Release v1099: Vietnamese Rubik turn narration and practice from confirmed mistakes. -->
@@ -404,6 +405,9 @@
         <h1 id="spiral-title">Chào bạn trở lại.</h1>
         <p class="spiral-site-description">Hoang8.com là nơi học tập, tra cứu, sáng tạo và giải trí trực tuyến.</p>
       </header>
+      <div class="spiral-guide-entry" data-auth-guide-entry hidden>
+        <p>Bạn đang mở <strong data-auth-guide-name></strong></p>
+      </div>
       <div class="auth-gate-status is-loading" id="authGateStatus" role="status" aria-live="polite"><i></i><span>Đang chuẩn bị cổng đăng nhập...</span></div>
 
       <section class="auth-returning-card" data-returning-user data-auth-returning hidden>
@@ -480,7 +484,9 @@
         <small data-email-verify-status aria-live="polite"></small>
       </section>
 
-      <div class="auth-guest-row"><button type="button" data-guest-login data-auth-guest>Tiếp tục với tư cách khách <span aria-hidden="true">↗</span></button></div>
+      <div data-auth-guest-default>
+        <div class="auth-guest-row"><button type="button" data-guest-login data-auth-guest>Tiếp tục với tư cách khách <span aria-hidden="true">↗</span></button></div>
+      </div>
       <a class="spiral-site-link" href="/gioi-thieu/">Giới thiệu Hoang8.com</a>
       <details class="auth-privacy-panel" data-auth-privacy><summary>Quyền riêng tư</summary><p>HH lưu hồ sơ công khai, lựa chọn cá nhân hóa và hoạt động bạn chủ động đồng bộ. Mật khẩu và API key không được lưu trong trình duyệt. Bạn có thể quản lý phiên và thu hồi thiết bị trong Trung tâm bảo mật.</p></details>
     </section>
@@ -511,7 +517,7 @@
     <link rel="stylesheet" href="auth-h-galaxy.css?v=13">
     <link rel="stylesheet" href="auth-living-galaxy-3d.css?v=13">
     <link rel="stylesheet" href="auth-solar-secret.css?v=8">
-    <link rel="stylesheet" href="auth-spiral.css?v=5">
+    <link rel="stylesheet" href="auth-spiral.css?v=6">
     <main id="authGate" class="spiral-atlas">
     <div class="auth-spectrum" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="auth-motion-field" aria-hidden="true">
@@ -1412,7 +1418,7 @@
   </footer>
   <!-- Feature scripts are route-lazy and versioned in performance-loader.js; script.js remains the application router. -->
   <script src="realtime-core.js?v=1" defer></script>
-  <script src="auth-platform.js?v=25" data-compat-src="auth-platform.js?v=24 auth-platform.js?v=23 auth-platform.js?v=22 auth-platform.js?v=21" defer></script>
+  <script src="auth-platform.js?v=26" data-compat-src="auth-platform.js?v=25 auth-platform.js?v=24 auth-platform.js?v=23 auth-platform.js?v=22 auth-platform.js?v=21" defer></script>
 <script src="script.js?v=308" data-compat-src="script.js?v=307 script.js?v=306 script.js?v=305 script.js?v=294 script.js?v=293 script.js?v=292 script.js?v=291 script.js?v=290 script.js?v=289 script.js?v=288 script.js?v=287 script.js?v=286 script.js?v=285 script.js?v=284 script.js?v=283 script.js?v=282 script.js?v=281 script.js?v=280 script.js?v=279 script.js?v=278 script.js?v=277 script.js?v=276 script.js?v=275 script.js?v=274 script.js?v=273 script.js?v=272 script.js?v=271 script.js?v=268 script.js?v=266 script.js?v=265 script.js?v=264 script.js?v=263 script.js?v=262 script.js?v=261 script.js?v=260 script.js?v=259 script.js?v=258 script.js?v=257 script.js?v=256 script.js?v=255 script.js?v=254 script.js?v=253 script.js?v=252 script.js?v=251 script.js?v=250 script.js?v=249 script.js?v=247 script.js?v=245 script.js?v=244 script.js?v=243 script.js?v=242 script.js?v=241 script.js?v=240 script.js?v=239 script.js?v=238 script.js?v=237 script.js?v=236 script.js?v=235 script.js?v=234 script.js?v=233 script.js?v=232" defer></script>
 <!-- Compatibility router URL retained for older clients:
 <script src="script.js?v=229" data-compat-src="script.js?v=228 script.js?v=227 script.js?v=226 script.js?v=225 script.js?v=224 script.js?v=223 script.js?v=222 script.js?v=221 script.js?v=220 script.js?v=219 script.js?v=218 script.js?v=217 script.js?v=216 script.js?v=215 script.js?v=214 script.js?v=213 script.js?v=212 script.js?v=211 script.js?v=210 script.js?v=209 script.js?v=208 script.js?v=207 script.js?v=206 script.js?v=205 script.js?v=203 script.js?v=202 script.js?v=201 script.js?v=200 script.js?v=199 script.js?v=198 script.js?v=197 script.js?v=196 script.js?v=195 script.js?v=194 script.js?v=193 script.js?v=192 script.js?v=191 script.js?v=190 script.js?v=189 script.js?v=188 script.js?v=187 script.js?v=186 script.js?v=185 script.js?v=184 script.js?v=183 script.js?v=182 script.js?v=181 script.js?v=180 script.js?v=179 script.js?v=178 script.js?v=177 script.js?v=176" defer></script>

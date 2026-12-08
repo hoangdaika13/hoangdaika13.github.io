@@ -4,8 +4,14 @@
   const GUEST_KEY = "hh.auth.guest";
   const LAST_PROFILE_KEY = "hh.auth.last-profile";
   const STREAK_KEY = "hh.auth.login-streak";
+  const PUBLIC_GUIDE_FEATURES = new Map([
+    ["#/rubik/giai-khoi", "Giải khối Rubik 3×3"], ["#/rubik/mo-phong", "Mô phỏng Rubik 3D"],
+    ["#/mathcore", "MATHCORE AI"], ["#/university", "Đại học & Cao đẳng"],
+    ["#/all-game", "All Game"], ["#/all-game/merge", "Neon Merge"], ["#/all-game/sudoku-mini", "Sudoku Mini"],
+    ["#/all-game/connect-four", "Four Connect"], ["#/all-game/futsal-match", "Futsal Sắc Màu"]
+  ]);
   const PUBLIC_FEATURE_ROUTES = new Set([
-    "#/learn", "#/english", "#/mathcore", "#/university", "#/vietnam-law", "#/all-game", "#/media-design", "#/tools"
+    "#/learn", "#/english", "#/vietnam-law", "#/media-design", "#/tools", ...PUBLIC_GUIDE_FEATURES.keys()
   ]);
   // Preserve existing Rubik subpages and the exact feature links on the public introduction.
   const rubikLearningRoute = (hash) =>
@@ -675,8 +681,23 @@
       if (loginEmail && !loginEmail.value) loginEmail.value = profile.email || "";
     };
 
+    const guideEntry = gate.querySelector("[data-auth-guide-entry]");
+    const guideName = guideEntry?.querySelector("[data-auth-guide-name]");
+    const guestRow = gate.querySelector("[data-guest-login]")?.closest(".auth-guest-row");
+    const defaultGuestArea = guestRow?.parentElement;
+    const syncGuideEntry = () => {
+      if (!guideName || !guestRow || !defaultGuestArea) return;
+      const name = PUBLIC_GUIDE_FEATURES.get(location.hash);
+      guideEntry.hidden = !name;
+      if (name) guideName.textContent = name;
+      const area = name ? guideEntry : defaultGuestArea;
+      if (guestRow.parentElement !== area) area.append(guestRow);
+    };
+    window.addEventListener("hashchange", () => { if (!user) syncGuideEntry(); });
+
     const setGateState = () => {
       const authenticated = Boolean(user);
+      if (!authenticated) syncGuideEntry();
       const sessionResolving = gate.dataset.authSession === "background" && !authenticated;
       document.body.classList.toggle("auth-unlocked", authenticated);
       document.body.classList.toggle("auth-locked", !authenticated && !sessionResolving);
@@ -1166,6 +1187,7 @@
       setGateState();
       showPanel("login");
       history.replaceState({}, document.title, `${location.pathname}${location.search}`);
+      syncGuideEntry();
       window.dispatchEvent(new CustomEvent("hh:auth-change", { detail: { user: null, token: "", guest: false } }));
       Promise.resolve(revoke).finally(() => { logoutPending = false; });
     };

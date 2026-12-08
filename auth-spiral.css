@@ -154,6 +154,17 @@
 .spiral-card .auth-guest-row { margin-top: 7px; text-align: center; }
 .spiral-card .auth-guest-row button { width: 100%; color: var(--ink); }
 .spiral-card .auth-guest-row button span { margin-left: 5px; color: var(--peach); }
+.spiral-card .spiral-guide-entry {
+  display: grid; gap: 4px; margin-bottom: 14px; padding: 10px 12px 6px;
+  border: 1px solid #6d5a75; border-radius: 12px; background: #282139;
+}
+.spiral-guide-entry p { margin: 0; color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
+.spiral-guide-entry strong { color: var(--ink); }
+.spiral-card .spiral-guide-entry .auth-guest-row { margin-top: 0; }
+.spiral-card .spiral-guide-entry .auth-guest-row button {
+  border-color: #876b90; background: #362a44; color: #fff5ee;
+}
+.spiral-card .spiral-guide-entry .auth-guest-row button:hover { background: #42334f; }
 .spiral-card .spiral-site-link { display: flex; width: fit-content; min-height: 44px; align-items: center; color: var(--muted); font-size: .82rem; text-decoration: underline; text-underline-offset: .16em; }
 .spiral-card .spiral-site-link:hover { color: var(--ink); }
 .spiral-card .auth-privacy-panel { margin: 4px 0 0; padding: 0; border: 0; border-top: 1px solid #393747; color: var(--muted); font-size: 12px; }
