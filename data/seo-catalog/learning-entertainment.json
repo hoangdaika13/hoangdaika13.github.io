@@ -1,0 +1,145 @@
+[
+  {
+    "id": "hoc-tap-ngon-ngu",
+    "name": "Học tập và luyện ngoại ngữ",
+    "description": "Chọn bài học theo lớp, ôn toán từng bước, luyện tiếng Anh, Nhật, Trung và tổ chức phiên học cá nhân hoặc học nhóm trên Hoang8.com.",
+    "intro": "Bắt đầu từ một bài theo lớp hoặc một kỹ năng ngoại ngữ cụ thể. Dùng các công cụ bên dưới để tự luyện, kiểm tra lỗi và ghi lại mục cần ôn tiếp.",
+    "steps": [
+      "Chọn mục tiêu vừa sức cho một buổi, chẳng hạn giải một dạng phương trình hoặc luyện một đoạn hội thoại ngắn.",
+      "Làm một bài mẫu trước, đối chiếu phần sai với lời giải hoặc bản nghe mẫu rồi thử lại.",
+      "Nếu học cùng bạn, thống nhất một câu hỏi để thảo luận và chuẩn bị liên kết mời từ chủ phòng."
+    ],
+    "tools": [
+      {
+        "label": "HH School",
+        "route": "/learn",
+        "summary": "Chọn lộ trình lớp 1–12, xem các môn phù hợp và luyện theo bài đã được biên soạn. Khu Hôm nay hỗ trợ tiếp tục bài đang học hoặc mở bộ câu hỏi theo môn.",
+        "try": "Chọn lớp trong Lộ trình, mở Môn học rồi làm một bài có nội dung và câu hỏi thực hành."
+      },
+      {
+        "label": "MATHCORE AI",
+        "route": "/mathcore",
+        "summary": "Giải các dạng toán được bộ giải hỗ trợ theo từng bước, sửa bài qua ảnh và khám phá đồ thị. Tính năng trợ giảng trực tuyến cần tài khoản và kết nối dịch vụ.",
+        "try": "Nhập 2(x − 3) = x + 4, thử tìm nghiệm trước rồi đối chiếu từng phép biến đổi trong lời giải.",
+        "guide": "/giai-toan/"
+      },
+      {
+        "label": "Phòng học tập trung",
+        "route": "/focus-room",
+        "summary": "Lên kế hoạch cho phiên học, chạy bộ đếm thời gian và ghi lại lúc bị xao nhãng. Bạn có thể bật âm môi trường và xem thống kê từ các phiên đã thực hiện.",
+        "try": "Tạo một việc học nhỏ, đặt hẹn giờ cho phiên đầu và ghi lại điều làm bạn mất tập trung khi xảy ra."
+      },
+      {
+        "label": "Học cùng nhau",
+        "route": "/learn/study-together",
+        "summary": "Phòng học nhóm có mẫu thảo luận, cùng tập trung và trình bày. Tạo phòng cần tài khoản HH. Khách dùng tên hiển thị và lời mời khi chủ phòng cho phép.",
+        "try": "Dán liên kết mời vào ô tham gia, xem trước thông tin phòng rồi kiểm tra mic riêng nếu buổi học cần thảo luận."
+      },
+      {
+        "label": "HH English",
+        "route": "/english",
+        "summary": "Luyện tiếng Anh từ A0 đến C2 với bài nghe, đọc, từ vựng và các hoạt động luyện nói, viết. Bài xếp lớp gợi ý điểm bắt đầu theo mục tiêu người học.",
+        "try": "Mở bài xếp lớp hoặc tự chọn trình độ. Thử nghe một câu mẫu rồi nhại từng cụm trong phần Luyện nói."
+      },
+      {
+        "label": "HH Japanese",
+        "route": "/japanese",
+        "summary": "Ôn tiếng Nhật theo JLPT N5–N1 hoặc theo tình huống sinh hoạt, giao tiếp và công việc. Tra từ, xem kanji, mở bài ngữ pháp rồi luyện đọc theo lộ trình.",
+        "try": "Chọn JLPT N5, lấy một cấu trúc ngữ pháp trong bài hôm nay và tìm cách cấu trúc đó được dùng trong câu mẫu."
+      },
+      {
+        "label": "HH Chinese",
+        "route": "/chinese",
+        "summary": "Luyện tiếng Trung qua Pinyin, thanh điệu, từ vựng ôn lặp lại và bài tập chữ Hán. Mục Luyện HSK cho phép chọn cấp độ phù hợp.",
+        "try": "Mở Pinyin Lab và thử cách đọc 你好 khi hai thanh 3 đứng cạnh nhau, sau đó nghe lại mẫu để đối chiếu."
+      },
+      {
+        "label": "Phật Pháp",
+        "route": "/phat-phap",
+        "summary": "Tìm hiểu giáo lý qua lộ trình nhập môn, từ điển thuật ngữ và trình đọc kinh. Các mục nguồn và biên tập hỗ trợ đối chiếu tài liệu đang đọc.",
+        "try": "Mở Lộ trình tu học, chọn một chủ đề nhập môn rồi tra một thuật ngữ gặp trong bài bằng từ điển Phật học."
+      }
+    ]
+  },
+  {
+    "id": "giai-tri-noi-dung",
+    "name": "Trò chơi, giải trí và khám phá nội dung",
+    "description": "Tìm game trình duyệt, học Rubik và Patin, khám phá Hệ Mặt Trời, chơi mô phỏng và đọc truyện hoặc xem nội dung mở trên Hoang8.com.",
+    "intro": "Đi thẳng tới một trò giải đố, một mô hình thiên văn hoặc một bộ phim phù hợp thời gian bạn có. Mỗi gợi ý bên dưới chỉ ra một thao tác cụ thể để bắt đầu.",
+    "steps": [
+      "Nếu chỉ có vài phút, chọn một câu đố theo lượt, một bài Rubik cơ bản hoặc thử Quiz Arena.",
+      "Nếu muốn khám phá lâu hơn, mở mô hình Hệ Mặt Trời hoặc một môi trường mô phỏng và chọn một chi tiết để quan sát.",
+      "Khi chọn phim, nhạc hay truyện, xem thông tin nguồn và điều kiện sử dụng ngay trong mục nội dung."
+    ],
+    "tools": [
+      {
+        "label": "Vũ trụ",
+        "route": "/universe",
+        "summary": "Xem Hệ Mặt Trời 3D, bầu trời đêm, nhiệm vụ không gian và thư viện thiên văn. Khu dữ liệu ghi nguồn của các nhóm quan sát.",
+        "try": "Mở Hệ Mặt Trời 3D, chọn một hành tinh rồi xem tên, quỹ đạo và thông tin đi kèm."
+      },
+      {
+        "label": "HH Play",
+        "route": "/play",
+        "summary": "Thử Escape Room, Quiz Arena, arcade hoặc truyện tương tác. Chế độ phòng nhiều người cần kết nối realtime được xác nhận và tài khoản phù hợp.",
+        "try": "Chọn Escape Room, đọc manh mối đầu tiên và mở một mức gợi ý khi chưa tìm ra đáp án."
+      },
+      {
+        "label": "All Game",
+        "route": "/all-game",
+        "summary": "Thư viện game trong trình duyệt có tìm theo tên, lọc thể loại và mở thẳng ván. Một số trò có điều khiển cảm ứng hoặc chế độ cùng chơi trên thiết bị.",
+        "try": "Tìm Neon Merge để thử ghép số hoặc Sudoku Mini nếu thích một ván giải đố theo lượt.",
+        "guide": "/game-online/"
+      },
+      {
+        "label": "Giải Rubik",
+        "route": "/rubik",
+        "summary": "Xem ký hiệu, công thức và bước xoay trên mô hình 3D. Bộ giải khối 3×3 hỗ trợ nhập màu, chuỗi xáo hoặc quét qua camera khi trình duyệt cấp quyền.",
+        "try": "Bắt đầu với hướng cầm xanh dương trước, vàng trên, trắng dưới rồi đối chiếu nước R với mô hình.",
+        "guide": "/giai-rubik/"
+      },
+      {
+        "label": "HH Multiverse",
+        "route": "/multiverse",
+        "summary": "Tạo thực tại giả tưởng từ một giả định, khám phá địa điểm và nhân vật, rồi theo dõi các mốc hoặc nhánh phát triển. Có chế độ dựng bằng quy tắc cục bộ.",
+        "try": "Nhập một câu hỏi giả tưởng trong Tạo thực tại, đọc quy luật được tạo rồi chọn một sự kiện trong dòng thời gian."
+      },
+      {
+        "label": "EonWild",
+        "route": "/game",
+        "summary": "Trò mô phỏng sinh tồn cho bạn chọn loài, tìm tài nguyên và theo dõi thể lực, dinh dưỡng hoặc trưởng thành. Codex và lưới sinh thái giúp hiểu bối cảnh mô phỏng.",
+        "try": "Chọn một loài trong Eon Codex, đọc nhu cầu của nó rồi tìm nguồn nước trong Thế giới sống."
+      },
+      {
+        "label": "Đọc truyện",
+        "route": "/comic-reader",
+        "summary": "Tìm truyện theo danh mục, xem nguồn và mở chương khi dữ liệu có sẵn. Danh sách và nội dung chương phụ thuộc vào nguồn đang chọn.",
+        "try": "Chọn một nguồn, mở thông tin bộ truyện rồi kiểm tra danh sách chương trước khi đọc."
+      },
+      {
+        "label": "Phim nguồn mở",
+        "route": "/cinema",
+        "summary": "Duyệt phim được đưa vào danh mục sau kiểm tra giấy phép, với bộ lọc nguồn, thể loại, định dạng và thời lượng.",
+        "try": "Lọc phim dưới 10 phút, mở một kết quả rồi xem tên nguồn và giấy phép đi kèm."
+      },
+      {
+        "label": "Nhạc có giấy phép mở",
+        "route": "/music",
+        "summary": "Tìm và nghe nhạc trong thư viện theo dữ liệu sẵn có. Thông tin nguồn, giấy phép và ghi công đi kèm từng nội dung phù hợp.",
+        "try": "Mở thông tin một bản nhạc để đọc nguồn và yêu cầu ghi công trước khi đưa vào dự án."
+      },
+      {
+        "label": "Học Patin",
+        "route": "/patin",
+        "summary": "Khám phá lộ trình, kỹ năng, video và hướng dẫn trang bị Patin. Các bộ môn như tốc độ, trượt ngang và luồn cọc có mục riêng để tra cứu.",
+        "try": "Mở Giày & an toàn để kiểm tra trang bị, sau đó chọn một kỹ năng nền tảng trong lộ trình."
+      },
+      {
+        "label": "Tarot và chiêm nghiệm",
+        "route": "/fortune",
+        "summary": "Khám phá Tarot, hệ biểu tượng và các gợi ý viết nhật ký cho mục đích giải trí, tự phản ánh.",
+        "try": "Mở Tarot Academy để xem ý nghĩa của một lá bài rồi viết một câu hỏi tự phản ánh trong nhật ký."
+      }
+    ]
+  }
+]

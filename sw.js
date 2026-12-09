@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1102";
+const CACHE = "hh-identity-portal-v1103";
+// Previous release: hh-identity-portal-v1102.
 // Previous release: hh-identity-portal-v1101.
 // Previous release: hh-identity-portal-v1100.
 // Previous release: hh-identity-portal-v1099.
@@ -685,7 +686,7 @@ const RUNTIME_ASSETS = [
   "./assets/brand/hh-galaxy-star-share.png?v=1",
   "./manifest.webmanifest?v=3",
   "./realtime-core.js?v=1",
-  "./auth-platform.js?v=26",
+  "./auth-platform.js?v=27",
   "./auth-experience.js?v=10",
   "./auth-neon-gateway.js?v=35",
   "./auth-h-galaxy.js?v=15",
@@ -1069,7 +1070,7 @@ const CORE = [
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",
-  "./auth-platform.js?v=26",
+  "./auth-platform.js?v=27",
   "./script.js?v=308"
 ];
 // Canvas Lite and the simulation/data kernels are a bounded offline install.

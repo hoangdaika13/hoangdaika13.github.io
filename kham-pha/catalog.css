@@ -1,0 +1,69 @@
+.catalog-header .container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+.catalog-header nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--muted);
+  font-weight: 650;
+}
+.catalog-intro { padding-bottom: clamp(1.3rem, 4vw, 2.35rem); }
+.catalog-main { padding-bottom: clamp(2rem, 5vw, 4.4rem); }
+.catalog-section { margin-top: 1.8rem; }
+.catalog-section h2, .catalog-tips h2 {
+  margin-bottom: .85rem;
+  font-size: clamp(1.35rem, 2.8vw, 1.9rem);
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: .9rem;
+}
+.catalog-card, .catalog-tips {
+  min-width: 0;
+  padding: clamp(.95rem, 2.6vw, 1.45rem);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.catalog-card { display: flex; flex-direction: column; gap: .55rem; }
+.catalog-card h3 { font-size: 1.2rem; }
+.catalog-card strong, .catalog-guest strong { color: var(--text); }
+.catalog-card h3 a, .catalog-list a { color: #b2e6ff; }
+.catalog-card h3 a:hover, .catalog-list a:hover { color: var(--text); }
+.catalog-tips ul { margin: 0 0 .85rem; padding-inline-start: 1.35rem; color: var(--muted); }
+.catalog-tips li + li { margin-top: .35rem; }
+.catalog-actions { display: flex; flex-wrap: wrap; gap: .45rem .6rem; }
+.catalog-card .catalog-actions { margin-top: auto; padding-top: .4rem; }
+.catalog-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .4rem .65rem;
+  color: #b2e6ff;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.catalog-actions a:hover { color: var(--text); border-color: #b2e6ff; }
+.catalog-guest { margin-top: .75rem; }
+.catalog-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--line);
+  overflow: hidden;
+}
+.catalog-list li { padding: .75rem 1rem; background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.catalog-list a { display: inline-flex; align-items: center; min-height: 44px; }
+.catalog-list a:focus-visible { outline-offset: 1px; }

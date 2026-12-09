@@ -1,0 +1,107 @@
+[
+  {
+    "id": "ai-sang-tao",
+    "name": "AI và sáng tạo nội dung",
+    "description": "Tìm công cụ chat AI, viết kịch bản, vẽ trực tuyến, sản xuất âm nhạc và chuyển truyện tranh thành video trên Hoang8.com.",
+    "intro": "Chọn không gian làm việc theo đầu ra bạn cần, từ bản phác ý tưởng đến ảnh, bản nhạc hoặc video. Mỗi công cụ dưới đây có một bài thử ngắn để bạn bắt đầu bằng tài liệu của mình.",
+    "steps": [
+      "Nếu chưa có ý tưởng rõ, ghi đối tượng, thời lượng và định dạng đầu ra rồi lập bản tóm tắt trong Sáng tạo.",
+      "Dùng tài liệu do bạn sở hữu hoặc được cấp phép. Với tác vụ chạy AI, xem trạng thái dịch vụ và điều kiện sử dụng trong công cụ trước khi gửi.",
+      "Làm thử một cảnh hoặc một khung hình, xem trước và chọn đúng định dạng trước khi xuất bản hoàn chỉnh."
+    ],
+    "tools": [
+      {
+        "label": "HH Intelligence · Chat AI",
+        "route": "/chat-ai",
+        "summary": "Trợ lý AI có chế độ viết, học tập, lập trình, nghiên cứu và phân tích tài liệu đính kèm. Khả năng xử lý ảnh và PDF phụ thuộc vào mô hình đang kết nối.",
+        "try": "Ở chế độ Viết, nêu chủ đề, độc giả và độ dài mong muốn để tạo bản nháp có cấu trúc."
+      },
+      {
+        "label": "Sáng tạo · Creative Studio",
+        "route": "/create",
+        "summary": "Lập brief, xếp bảng ý tưởng hình ảnh và chia câu chuyện thành cảnh. Các công cụ chuyên trách hỗ trợ soạn kịch bản, lên nội dung và quản lý phiên bản.",
+        "try": "Trong Creative Brief, phác mục tiêu và đối tượng người xem rồi chuyển ba ý chính sang Storyboard.",
+        "guide": "/projects/kich-ban-ai/"
+      },
+      {
+        "label": "Vẽ · Chromatic Studio",
+        "route": "/draw",
+        "summary": "Vẽ trực tiếp trên canvas bằng cọ ánh sáng, bảng màu chuyển sắc và các chế độ đối xứng quay. Công cụ có thao tác hoàn tác và tải ảnh.",
+        "try": "Chọn mẫu Lotus Mandala, vẽ một nét từ tâm ra ngoài rồi đổi mức đối xứng để so sánh hoa văn."
+      },
+      {
+        "label": "Làm nhạc AI · Music Galaxy",
+        "route": "/music-ai",
+        "summary": "Khám phá phòng sáng tác, công cụ MIDI, chỉnh nhịp, phối nhạc, thu âm và kiểm âm. Một số thao tác tạo sinh cần dịch vụ tương thích đang hoạt động.",
+        "try": "Trong HH Musical Brain, phân tích bản thu mẫu để kiểm tra BPM, tông nhạc và cấu trúc trước khi phối thêm bè."
+      },
+      {
+        "label": "Comic Motion Studio",
+        "route": "/comic-motion-studio",
+        "summary": "Dựng video từ tranh hoặc chương truyện có quyền sử dụng, sắp xếp storyboard, thêm chuyển động, lời thoại và phụ đề. Định dạng kết xuất phụ thuộc vào trình duyệt.",
+        "try": "Thêm các trang tranh của bạn, xếp hai cảnh lên timeline và xem trước 10 giây để kiểm tra nhịp chuyển cảnh."
+      },
+      {
+        "label": "Media & Design",
+        "route": "/media-design",
+        "summary": "Sắp xếp tài nguyên ảnh, video và âm thanh, chỉnh ảnh theo lớp, tạo bộ nhận diện và lưu nhận xét theo khung hình.",
+        "try": "Trong Image Compressor, tải một ảnh thử và chọn độ nén phù hợp với nơi đăng. Kiểm tra chữ và mép hình sau khi nén."
+      },
+      {
+        "label": "Thiết kế đồ họa",
+        "route": "/graphic-design",
+        "summary": "Chỉnh hình vector, kiểu chữ và bố cục, gắn chuyển động theo keyframe, dựng mockup và chuẩn bị tệp xuất.",
+        "try": "Trong Vector & Motion Core, vẽ một hình, đặt hai keyframe vị trí và phát timeline để kiểm tra đường chuyển động."
+      }
+    ]
+  },
+  {
+    "id": "cong-viec-cong-nghe",
+    "name": "Công việc và công nghệ",
+    "description": "Khám phá công cụ quản lý việc, dựng video, định dạng JSON, tạo mã QR, chuẩn bị bài đăng và tra giấy phép trên Hoang8.com.",
+    "intro": "Chọn công cụ theo việc cần hoàn thành. Quản lý dự án khi cần theo dõi hạn, mở bộ tiện ích để xử lý nhanh một tệp hoặc vào xưởng video khi cần dựng nhiều cảnh.",
+    "steps": [
+      "Xác định tệp hoặc kết quả cần bàn giao rồi mở đúng công cụ. Chẳng hạn dùng JSON Formatter để làm dễ đọc dữ liệu, hoặc HH Video Studio để cắt và xếp clip.",
+      "Thử trên một đoạn dữ liệu hoặc clip ngắn, kiểm tra kết quả và định dạng xuất trước khi xử lý cả lô.",
+      "Khi đăng lên mạng xã hội, kiểm tra kết nối tài khoản, quyền xuất bản và giấy phép của từng tư liệu."
+    ],
+    "tools": [
+      {
+        "label": "Công việc · Dự án và tác vụ",
+        "route": "/work",
+        "summary": "Theo dõi việc cần làm, hạn, cột mốc và tiến độ dự án bằng danh sách, bảng Kanban, lịch hoặc timeline.",
+        "try": "Trong Projects & Tasks, tạo một tác vụ có ngày đến hạn rồi chuyển từ dạng Bảng sang Lịch để xem tác vụ xuất hiện ở đâu."
+      },
+      {
+        "label": "HH Video Studio và công cụ video",
+        "route": "/davinci-resolve",
+        "summary": "Nhóm công cụ dựng video trên web gồm timeline, chỉnh màu, âm thanh, tiêu đề và xuất MP4 hoặc WebM theo khả năng trình duyệt. Có thêm công cụ xử lý ảnh và video theo lô.",
+        "try": "Trong HH Video Studio, đưa hai clip vào Media Pool, sắp xếp chúng trên timeline rồi phát lại điểm cắt trước khi xuất."
+      },
+      {
+        "label": "Developer Galaxy",
+        "route": "/dev-tools",
+        "summary": "Tập hợp không gian làm việc cho lập trình, API, dữ liệu, Git và kiểm tra hiệu năng. Các kết nối ra dịch vụ ngoài phụ thuộc vào thiết lập dự án.",
+        "try": "Trong Data Core, kiểm tra cấu trúc một mẫu JSON trước khi đưa dữ liệu vào ứng dụng."
+      },
+      {
+        "label": "All Tool · Tiện ích web",
+        "route": "/tools",
+        "summary": "Tìm và mở từng tiện ích như định dạng JSON, so sánh văn bản, tạo mã QR, xử lý Markdown và các tác vụ dữ liệu hằng ngày.",
+        "try": "Tìm JSON Formatter, dán một đoạn JSON rồi chạy định dạng để đọc các nhóm thuộc tính theo cấp."
+      },
+      {
+        "label": "Công cụ truyền thông xã hội",
+        "route": "/social-media-tools",
+        "summary": "Soạn caption, xem bố cục theo tỷ lệ, tạo liên kết UTM và chuẩn bị bộ tệp cho bài đăng. Đăng trực tiếp cần tài khoản đã kết nối và quyền nền tảng phù hợp.",
+        "try": "Trong UTM Campaign Builder, nhập địa chỉ trang cùng nguồn, kênh và chiến dịch rồi sao chép liên kết đã gắn tham số."
+      },
+      {
+        "label": "Bản quyền và giấy phép",
+        "route": "/copyright",
+        "summary": "Tra hồ sơ nguồn và giấy phép của nội dung trong thư viện Phim và Nhạc trên Hoang8.com. Trung tâm có kênh gửi thông báo về quyền sử dụng.",
+        "try": "Tìm tên một bộ phim hoặc bản nhạc trong hồ sơ quyền, mở nguồn gốc và đọc điều kiện ghi công trước khi tái sử dụng."
+      }
+    ]
+  }
+]

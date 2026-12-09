@@ -1,0 +1,93 @@
+[
+  {
+    "id": "web-cong-dong",
+    "name": "Công cụ web và cộng đồng",
+    "description": "Khám phá tìm kiếm web, xem video, cộng đồng HH, Discord và chia sẻ màn hình giữa các thiết bị trên Hoang8.com.",
+    "intro": "Chọn công cụ theo việc bạn đang làm, từ tìm một tài liệu đến gửi lời mời tham gia một buổi trao đổi. Hãy kiểm tra nguồn hoặc quyền truy cập ngay trong công cụ tương ứng.",
+    "steps": [
+      "Với kết quả tìm kiếm hoặc video, mở nguồn để đọc tác giả, ngày xuất bản và ngữ cảnh trước khi chia sẻ.",
+      "Khi mở phòng hoặc chia sẻ màn hình, kiểm tra người nhận, chọn đúng nội dung cần chia sẻ và kết thúc phiên sau khi xong."
+    ],
+    "tools": [
+      {
+        "label": "Tìm kiếm với Google",
+        "route": "/google",
+        "summary": "Không gian tìm thông tin web và truy cập các nguồn kết quả. Khả năng hiển thị kết quả trong trang tùy cấu hình dịch vụ tìm kiếm.",
+        "try": "Thêm tên cơ quan, tác giả hoặc một cụm từ chính xác vào truy vấn để tìm đến nguồn gốc."
+      },
+      {
+        "label": "Không gian YouTube",
+        "route": "/youtube",
+        "summary": "Tìm video và chuẩn bị danh sách để xem. Một số video chuyển sang YouTube khi nguồn hạn chế phát nhúng.",
+        "try": "Tìm một chủ đề hoặc mở liên kết video bạn đã có, sau đó kiểm tra tên kênh và thời lượng."
+      },
+      {
+        "label": "Không gian Discord",
+        "route": "/discord",
+        "summary": "Mở phần kết nối và các lối tắt cộng đồng Discord trong HH Platform. Quyền truy cập kênh tùy thuộc tài khoản và máy chủ đã kết nối.",
+        "try": "Kiểm tra thông tin kết nối của tài khoản trước khi mở cộng đồng hoặc kênh."
+      },
+      {
+        "label": "Giao tiếp và cộng đồng",
+        "route": "/communication",
+        "summary": "Chọn không gian nhắn tin, cộng đồng hoặc cuộc gọi trong HH Platform. Tính năng trao đổi trực tiếp phụ thuộc kết nối và quyền vào phòng.",
+        "try": "Mở mục Cộng đồng, chọn đúng phòng và đọc tên thành viên hoặc ngữ cảnh trước khi gửi."
+      },
+      {
+        "label": "Remote và chia sẻ màn hình",
+        "route": "/remote",
+        "summary": "Ghép hai thiết bị cho một phiên hỗ trợ và chia sẻ màn hình theo quyền được cấp trên trình duyệt.",
+        "try": "Mở cùng công cụ trên hai thiết bị, làm theo hướng dẫn ghép phiên và thử chia sẻ một cửa sổ không có dữ liệu riêng tư."
+      }
+    ]
+  },
+  {
+    "id": "tra-cuu",
+    "name": "Tra cứu pháp luật và tuyển sinh",
+    "description": "Tìm văn bản pháp luật Việt Nam và dữ liệu điểm chuẩn đại học, cao đẳng theo trường, ngành, phương thức cùng liên kết đối chiếu.",
+    "intro": "Tìm đúng tài liệu hoặc mã chương trình trước khi so sánh. Hai công cụ hiển thị nguồn đi kèm khi có bản ghi để bạn kiểm tra văn bản hoặc thông báo gốc.",
+    "steps": [
+      "Tra văn bản bằng số hiệu chính xác, rồi xem cơ quan ban hành, thời điểm và thông tin hiệu lực được ghi nhận.",
+      "Khi so sánh điểm chuẩn, dùng cùng mã chương trình, phương thức, đợt xét tuyển và thang điểm."
+    ],
+    "tools": [
+      {
+        "label": "Pháp Luật Việt Nam",
+        "route": "/vietnam-law",
+        "summary": "Tìm văn bản theo số hiệu, loại và cơ quan ban hành. Kho hỗ trợ tra điều, khoản, điểm và mở PDF nguồn khi có tài liệu tương ứng.",
+        "try": "Nhập số hiệu của văn bản bạn đang tìm, mở trang chi tiết rồi đối chiếu bản công bố và các thông tin cập nhật được ghi nhận."
+      },
+      {
+        "label": "Đại học & Cao đẳng",
+        "route": "/university",
+        "summary": "Tra trường, ngành, chương trình và điểm chuẩn từ năm 2020 đến 2026 trong phạm vi dữ liệu thu thập. Mỗi hồ sơ cho biết phần dữ liệu còn thiếu.",
+        "try": "Tìm theo mã trường, chọn một chương trình rồi lọc năm và phương thức. Mở nguồn đi kèm để xem điều kiện gốc.",
+        "guide": "/diem-chuan-dai-hoc/"
+      }
+    ]
+  },
+  {
+    "id": "nen-tang",
+    "name": "HH Platform và các dự án web",
+    "description": "Khám phá bản đồ HH Galaxy và các dự án web của Nguyễn Huy Hoàng về kịch bản, phụ đề, piano và trình mô phỏng âm nhạc.",
+    "intro": "HH Galaxy đưa bạn đến các khu vực trong nền tảng. Bạn cũng có thể mở trực tiếp các dự án web độc lập của tác giả từ danh mục tính năng.",
+    "steps": [
+      "Mở HH Galaxy để xem bản đồ và chọn một khu vực theo nhu cầu.",
+      "Dùng một dự án web độc lập nếu bạn muốn thử viết kịch bản, làm phụ đề hoặc tập piano theo bàn phím."
+    ],
+    "tools": [
+      {
+        "label": "Bản đồ HH Galaxy",
+        "route": "/galaxy",
+        "summary": "Khám phá các khu vực của HH Platform thông qua bản đồ trực quan và lối tắt đến từng không gian làm việc.",
+        "try": "Chọn một chủ đề trên bản đồ, đọc tên khu vực rồi mở công cụ phù hợp với việc bạn muốn làm."
+      },
+      {
+        "label": "Ủng hộ nhà phát triển",
+        "route": "/support",
+        "summary": "Trang giới thiệu các cách ủng hộ việc vận hành và phát triển Hoang8.com.",
+        "try": "Xem nội dung và thông tin xác nhận hiển thị trong trang trước khi chọn cách ủng hộ."
+      }
+    ]
+  }
+]

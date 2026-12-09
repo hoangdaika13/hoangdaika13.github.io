@@ -11,13 +11,20 @@
     ["#/all-game/connect-four", "Four Connect"], ["#/all-game/futsal-match", "Futsal Sắc Màu"]
   ]);
   const PUBLIC_FEATURE_ROUTES = new Set([
-    "#/learn", "#/english", "#/vietnam-law", "#/media-design", "#/tools", ...PUBLIC_GUIDE_FEATURES.keys()
+    "#/chat-ai", "#/create", "#/draw", "#/music-ai", "#/comic-motion-studio", "#/media-design", "#/graphic-design",
+    "#/social-media-tools", "#/work", "#/davinci-resolve", "#/dev-tools", "#/tools", "#/copyright",
+    "#/learn", "#/focus-room", "#/learn/study-together", "#/english", "#/japanese", "#/chinese", "#/phat-phap",
+    "#/universe", "#/play", "#/rubik", "#/multiverse", "#/game", "#/comic-reader", "#/cinema", "#/music", "#/patin", "#/fortune",
+    "#/google", "#/youtube", "#/discord", "#/communication", "#/remote", "#/vietnam-law", "#/galaxy", "#/support",
+    ...PUBLIC_GUIDE_FEATURES.keys()
   ]);
-  // Preserve existing Rubik subpages and the exact feature links on the public introduction.
+  // The public catalogues link to these modules and their public game/tool entries.
   const rubikLearningRoute = (hash) =>
     /^#\/rubik(?:\/(?:hoc|cong-thuc|mo-phong|giai-khoi|luyen-tap|dong-ho|tien-trinh)(?:\/[a-z0-9-]{1,60})?)?(?:\?[a-z0-9=&_%+.-]*)?$/i.test(hash)
       ? hash : "";
-  const publicFeatureRoute = (hash = location.hash) => PUBLIC_FEATURE_ROUTES.has(hash) ? hash : rubikLearningRoute(hash);
+  const catalogDetailRoute = /^#\/(?:all-game|tools)\/[a-z0-9-]{1,60}$/;
+  const publicFeatureRoute = (hash = location.hash) =>
+    PUBLIC_FEATURE_ROUTES.has(hash) || catalogDetailRoute.test(hash) ? hash : rubikLearningRoute(hash);
   const studyInviteRoute = () => {
     const raw=location.hash.replace(/^#/,"");
     if(raw.split("?")[0]!=="/learn/study-together")return "";
@@ -687,7 +694,8 @@
     const defaultGuestArea = guestRow?.parentElement;
     const syncGuideEntry = () => {
       if (!guideName || !guestRow || !defaultGuestArea) return;
-      const name = PUBLIC_GUIDE_FEATURES.get(location.hash);
+      const hash = location.hash;
+      const name = PUBLIC_GUIDE_FEATURES.get(hash) || (PUBLIC_FEATURE_ROUTES.has(hash) || catalogDetailRoute.test(hash) ? "công cụ đã chọn" : "");
       guideEntry.hidden = !name;
       if (name) guideName.textContent = name;
       const area = name ? guideEntry : defaultGuestArea;

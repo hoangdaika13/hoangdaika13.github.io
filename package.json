@@ -4,6 +4,7 @@
   "private": true,
   "engines": { "node": ">=22.13.0 <25" },
   "scripts": {
+    "build:seo": "node scripts/build-public-catalog.js",
     "build:favicons": "node scripts/build-galaxy-favicons.js",
     "start": "vercel dev",
     "test:multiverse": "node --test tests/hh-multiverse*.test.js",
