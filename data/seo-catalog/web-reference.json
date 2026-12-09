@@ -55,7 +55,8 @@
         "label": "Pháp Luật Việt Nam",
         "route": "/vietnam-law",
         "summary": "Tìm văn bản theo số hiệu, loại và cơ quan ban hành. Kho hỗ trợ tra điều, khoản, điểm và mở PDF nguồn khi có tài liệu tương ứng.",
-        "try": "Nhập số hiệu của văn bản bạn đang tìm, mở trang chi tiết rồi đối chiếu bản công bố và các thông tin cập nhật được ghi nhận."
+        "try": "Nhập số hiệu của văn bản bạn đang tìm, mở trang chi tiết rồi đối chiếu bản công bố và các thông tin cập nhật được ghi nhận.",
+        "guide": "/tra-cuu-van-ban-phap-luat/"
       },
       {
         "label": "Đại học & Cao đẳng",

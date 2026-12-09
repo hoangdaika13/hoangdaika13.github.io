@@ -533,7 +533,11 @@ module.exports = async function handler(req, res) {
       const now = new Date();
       const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
       const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
-      const [events5m, events30m, errors30m, online, topRoutes] = await Promise.all([
+      const seoWindowDays = 28;
+      const seoSince = new Date(now.getTime() - seoWindowDays * 24 * 60 * 60 * 1000);
+      const seoTools = ["json-formatter", "srt-shift"];
+      const seoStages = ["opened", "started", "completed"];
+      const [events5m, events30m, errors30m, online, topRoutes, seoEvents] = await Promise.all([
         db.collection("telemetryEvents").countDocuments({ createdAt: { $gte: fiveMinutesAgo } }),
         db.collection("telemetryEvents").countDocuments({ createdAt: { $gte: thirtyMinutesAgo } }),
         db.collection("telemetryEvents").countDocuments({ type: "error", createdAt: { $gte: thirtyMinutesAgo } }),
@@ -544,8 +548,18 @@ module.exports = async function handler(req, res) {
           { $sort: { count: -1 } },
           { $limit: 10 },
           { $project: { _id: 0, route: "$_id", count: 1 } }
+        ]).toArray(),
+        db.collection("telemetryEvents").aggregate([
+          { $match: { createdAt: { $gte: seoSince }, module: { $in: seoTools }, action: { $in: seoStages.map((stage) => "seo-tool-" + stage) } } },
+          { $group: { _id: { module: "$module", action: "$action" }, count: { $sum: 1 } } }
         ]).toArray()
       ]);
+      const publicToolUsage = seoTools.map((tool) => ({
+        tool,
+        ...Object.fromEntries(seoStages.map((stage) => [
+          stage, seoEvents.find(({ _id }) => _id.module === tool && _id.action === "seo-tool-" + stage)?.count || 0
+        ]))
+      }));
       return res.status(200).json({
         ok: true,
         checkedAt: now,
@@ -553,6 +567,7 @@ module.exports = async function handler(req, res) {
         windows: { fiveMinutes: { events: events5m }, thirtyMinutes: { events: events30m, errors: errors30m } },
         online,
         topRoutes,
+        publicToolUsage: { windowDays: seoWindowDays, since: seoSince, consentedOnly: true, tools: publicToolUsage },
         privacy: { aggregateOnly: true, identitiesReturned: false, sessionsReturned: false, rawInputReturned: false, errorMessagesReturned: false }
       });
     }

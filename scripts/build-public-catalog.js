@@ -17,13 +17,14 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 
 const projects = [
   { path: "/projects/kich-ban-ai/", name: "Kịch bản AI", summary: "Viết, rút gọn, phân tích và đối chiếu kịch bản trong cùng một trình soạn thảo." },
-  { path: "/projects/hh-voice-studio/", name: "HH Voice Studio", summary: "Chia đoạn văn bản, làm phụ đề SRT và thử giọng đọc hỗ trợ bởi trình duyệt." },
+  { path: "/projects/hh-voice-studio/", name: "HH Voice Studio · Phụ đề SRT", summary: "Chỉnh độ lệch thời gian phụ đề SRT, chia đoạn văn bản và thử giọng đọc của trình duyệt." },
   { path: "/projects/huy-hoang-piano/", name: "Huy Hoang Piano", summary: "Chuẩn bị ý tưởng, tiêu đề, ảnh thu nhỏ và nội dung cho video piano." },
   { path: "/projects/huy-hoang-pialo-scream/", name: "HuyHoangPialo ScreamStyle", summary: "Tập piano trên bàn phím máy tính và xem trực quan các phím đang chơi." }
 ];
 const guides = [
   ["/giai-rubik/", "Giải Rubik 3×3"], ["/game-online/", "Chọn game trên trình duyệt"],
-  ["/giai-toan/", "Giải toán từng bước"], ["/diem-chuan-dai-hoc/", "Tra cứu điểm chuẩn"]
+  ["/giai-toan/", "Giải phương trình từ ảnh"], ["/diem-chuan-dai-hoc/", "So sánh điểm chuẩn"],
+  ["/dinh-dang-json/", "Định dạng và kiểm tra lỗi JSON"], ["/tra-cuu-van-ban-phap-luat/", "Tra văn bản theo số hiệu"]
 ];
 const referencePages = new Set([...projects.map((page) => page.path), ...guides.map(([path]) => path)]);
 const highlightCatalogues = {
@@ -175,7 +176,8 @@ function fullIndex({ items, groupKey, name, destination, details, ...header }) {
       <h2 id="${group.anchor}">${escape(group.name)}</h2><ul class="catalog-list">
       ${group.rows.map((item) => {
         const detail = details(item);
-        return `<li><strong>${appLink(destination(item), item.title || item.name)}</strong>${detail ? `<p>${escape(detail)}</p>` : ""}</li>`;
+        const guide = item.id === "json-formatter" ? shortcut("/dinh-dang-json/", "Thử định dạng JSON ngay") : "";
+        return `<li><strong>${appLink(destination(item), item.title || item.name)}</strong>${detail ? `<p>${escape(detail)}</p>` : ""}${guide}</li>`;
       }).join("\n      ")}
       </ul></section>`).join("\n    ");
   return page({ ...header, body: `<nav class="catalog-actions" aria-label="Chuyển đến nhóm">${jumps}</nav>
@@ -202,7 +204,8 @@ function buildOutputs() {
     description: "Tìm tiện ích HH Platform cho văn bản, dữ liệu, lập trình, tệp và năng suất. Mở đúng công cụ để bắt đầu.",
     intro: `Xem ${utilities.length} tiện ích trong All Tool. Chọn nhóm rồi mở đúng công cụ, chẳng hạn JSON Formatter, Markdown Editor hoặc Pomodoro.`
   }));
-  const sitemap = [["/", "2026-12-08"], ["/gioi-thieu/", "2026-12-09"], ...guides.map(([url]) => [url]),
+  const updatedGuides = new Set(["/giai-rubik/", "/giai-toan/", "/diem-chuan-dai-hoc/", "/dinh-dang-json/", "/tra-cuu-van-ban-phap-luat/"]);
+  const sitemap = [["/", "2026-12-08"], ["/gioi-thieu/", "2026-12-09"], ...guides.map(([url]) => [url, updatedGuides.has(url) ? "2026-12-09" : null]),
     ...projects.map(({ path }) => [path, "2026-12-09"]), ...Array.from(html.keys(), (url) => [url])];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

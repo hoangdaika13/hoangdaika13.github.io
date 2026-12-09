@@ -1,0 +1,55 @@
+.public-tool {
+  min-width: 0;
+  margin-block: 0 1.4rem;
+  padding: clamp(.9rem, 3vw, 1.5rem);
+  border: 1px solid var(--line, #405371);
+  border-radius: .85rem;
+  background: var(--surface, #131c2e);
+  color: var(--text, #f1f6ff);
+}
+.public-tool [hidden] { display: none !important; }
+.public-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+  gap: 1rem;
+}
+.public-tool :is(h2, h3, p, label) { overflow-wrap: anywhere; }
+.public-tool :is(h2, h3) { margin: 0 0 .7rem; }
+.public-tool p { margin: .55rem 0; }
+.public-tool label { display: block; min-width: 0; font-weight: 650; }
+.public-tool :is(textarea, input) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: .25rem;
+  padding: .65rem .7rem;
+  border: 1px solid var(--line, #405371);
+  border-radius: .55rem;
+  background: #0b1220;
+  color: #edf5ff;
+}
+.public-tool textarea { resize: vertical; font: .9rem/1.5 ui-monospace, monospace; }
+.public-tool-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .8rem; }
+.public-tool-actions button {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid #59708d;
+  border-radius: .55rem;
+  background: #182943;
+  color: #f1f6ff;
+  font: 650 .9rem/1.3 system-ui, sans-serif;
+  cursor: pointer;
+}
+.public-tool-actions button:not(:disabled):hover { border-color: #9ee7e3; }
+.public-tool-actions button:disabled { opacity: .6; cursor: default; }
+.public-tool-actions button[type="submit"], .public-tool-actions [data-json-action="format"] {
+  border-color: #9ee7e3;
+  background: #9ee7e3;
+  color: #0c2530;
+}
+.public-tool :is(button, textarea, input):focus-visible { outline: 2px solid #ffd493; outline-offset: 2px; }
+.public-tool-status { min-height: 1.5em; overflow-wrap: anywhere; }
+.public-tool-status[data-tone="error"], .public-tool-status.is-error { color: #ffbac3; }
+.public-tool :is(pre, code) { overflow-wrap: anywhere; }
+.public-tool pre { max-width: 100%; white-space: pre-wrap; }

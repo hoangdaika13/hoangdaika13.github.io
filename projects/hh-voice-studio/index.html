@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Đọc văn bản và xử lý phụ đề SRT | HH Voice Studio</title>
-  <meta name="description" content="Nghe thử văn bản bằng giọng có sẵn trên thiết bị, dọn phụ đề SRT, chia đoạn, tạo SSML và tải TXT hoặc JSON với HH Voice Studio.">
+  <title>Dịch thời gian phụ đề SRT, chỉnh mốc online | HH Voice Studio</title>
+  <meta name="description" content="Dịch phụ đề SRT sớm hoặc muộn theo mili giây, giữ lời thoại và thời lượng rồi tải tệp mới. Xem ví dụ và xử lý trực tiếp trong trình duyệt.">
   <link rel="canonical" href="https://hoang8.com/projects/hh-voice-studio/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Hoang8.com">
   <meta property="og:locale" content="vi_VN">
   <meta property="og:url" content="https://hoang8.com/projects/hh-voice-studio/">
-  <meta property="og:title" content="Đọc văn bản và xử lý phụ đề SRT | HH Voice Studio">
-  <meta property="og:description" content="Nghe thử văn bản bằng giọng có sẵn trên thiết bị, dọn phụ đề SRT, chia đoạn, tạo SSML và tải TXT hoặc JSON với HH Voice Studio.">
+  <meta property="og:title" content="Dịch thời gian phụ đề SRT, chỉnh mốc online | HH Voice Studio">
+  <meta property="og:description" content="Dịch phụ đề SRT sớm hoặc muộn theo mili giây, giữ lời thoại và thời lượng rồi tải tệp mới. Xem ví dụ và xử lý trực tiếp trong trình duyệt.">
   <meta property="og:image" content="https://hoang8.com/assets/brand/hh-galaxy-star-share.png?v=1">
   <meta property="og:image:alt" content="Biểu tượng ngôi sao của Hoang8.com">
   <meta name="twitter:card" content="summary_large_image">
@@ -40,7 +40,6 @@
     header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; background: #05000a; border-bottom: 1px solid var(--line); }
     header a { color: var(--pink); font-size: 1.35rem; font-weight: 900; }
     header span { color: var(--muted); font-size: .85rem; }
-    .app > header h1 { margin: 0; font-size: inherit; line-height: 1; }
     .project-catalog { display: inline-flex; align-items: center; min-height: 44px; color: var(--cyan); text-decoration: underline; }
     aside { min-height: 0; padding: 12px 14px 24px; overflow: auto; background: #12051f; border-right: 2px solid #c8c1bd; scrollbar-color: #d9d2cb #08020d; }
     main { min-width: 0; min-height: 0; padding: 0 10px 12px; overflow: auto; }
@@ -80,14 +79,139 @@
     .metric strong { font-size: 2rem; }
     .download-card { padding: 16px; border: 2px solid var(--lime); background: #0b1808; }
     @media (max-width: 1100px) { body { overflow: auto; } .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; } aside { border-right: 0; border-bottom: 2px solid #c8c1bd; } .workflows, .editors, .metrics { grid-template-columns: 1fr; } main { overflow: visible; } }
+
+    .app { grid-template-areas: "top top" "settings work"; }
+    .app > header { grid-area: top; gap: 12px; }
+    .app > header a { font-size: clamp(1rem, 4vw, 1.35rem); }
+    .app > header span { text-align: right; overflow-wrap: anywhere; }
+    .app > main { grid-area: work; }
+    .app > aside { grid-area: settings; }
+    .srt-shift { max-width: 76rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem) clamp(.35rem, 2vw, 1.25rem); overflow-wrap: anywhere; }
+    .srt-shift h1 { margin-bottom: .65rem; font-size: clamp(1.45rem, 4vw, 2.45rem); line-height: 1.17; }
+    .srt-shift p { max-width: 73ch; font-size: .9rem; }
+    .srt-shift fieldset { min-width: 0; margin: .65rem 0 1rem; padding: clamp(.65rem, 2vw, 1.15rem); border: 1px solid #9264c7; border-radius: 12px; background: #13051f; }
+    .srt-shift legend, .srt-shift figcaption { padding-inline: .3em; color: var(--text); font-weight: 750; }
+    .srt-shift-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: .8rem; margin-block-end: .65rem; }
+    .srt-shift-controls label, .srt-shift-panes label { min-width: 0; }
+    .srt-shift :is(input, button) { min-height: 44px; }
+    .srt-shift input[type="file"] { max-width: 100%; }
+    .srt-shift-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+    .srt-shift textarea, .srt-shift pre { min-width: 0; border: 1px solid #986cb8; border-radius: 6px; color: var(--text); background: var(--field); font: 400 .88rem/1.55 Consolas, "Courier New", monospace; }
+    .srt-shift-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .85rem; }
+    .srt-shift button:disabled { opacity: .55; cursor: default; }
+    .srt-shift :focus-visible, .tabs :focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+    .srt-shift-status { min-height: 1.4rem; margin: .75rem 0 0; color: var(--cyan); }
+    .srt-shift-status.srt-error { color: #ffb4d6; }
+    .srt-shift figure { min-width: 0; margin: 0; }
+    .srt-shift pre { margin: .42rem 0 .9rem; padding: .65rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .srt-jump { display: inline-flex; align-items: center; min-height: 44px; color: var(--cyan); text-decoration: underline; }
+    .tabs { min-width: 0; max-width: 100%; overflow-x: auto; }
+    .tab { flex: 0 0 auto; min-height: 44px; }
+    @media (max-width: 1100px) { .app { grid-template-areas: "top" "work" "settings"; } }
+    @media (max-width: 680px) { .srt-shift-controls, .srt-shift-panes { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
-      <h1><a href="../../">HH Voice Studio</a></h1>
-      <span id="status">Sẵn sàng</span>
+      <a href="/" aria-label="Trang chủ Hoang8.com">HH Voice Studio</a>
+      <span id="status" role="status">Sẵn sàng</span>
     </header>
+
+    <main>
+      <section class="srt-shift" id="dich-phu-de" aria-labelledby="srt-shift-title">
+        <h1 id="srt-shift-title">Dịch thời gian phụ đề SRT online</h1>
+        <p>Đồng bộ phụ đề nhanh hoặc chậm hơn video. Nhập số mili giây dương để phụ đề hiện muộn hơn, hoặc số âm để hiện sớm hơn. Công cụ giữ số thứ tự, lời thoại và thời lượng của từng đoạn.</p>
+        <a class="srt-jump" href="#voice-tools">Đến công cụ đọc và chia văn bản</a>
+        <form data-srt-shift-form aria-label="Dịch thời gian phụ đề SRT">
+          <fieldset disabled>
+            <legend>Nhập phụ đề</legend>
+            <div class="srt-shift-controls">
+              <label for="srt-shift-file">Chọn tệp .srt (UTF-8)
+                <input id="srt-shift-file" type="file" accept=".srt,application/x-subrip,text/plain">
+              </label>
+              <label for="srt-shift-offset">Mức dịch (mili giây)
+                <input id="srt-shift-offset" type="text" value="1500" maxlength="11" spellcheck="false" autocomplete="off" aria-describedby="srt-offset-help">
+              </label>
+              <button class="btn" type="button" data-srt-shift-sample>Dùng mẫu</button>
+            </div>
+            <p id="srt-offset-help">Ví dụ, 1500 là muộn 1,5 giây, còn -1500 là sớm 1,5 giây.</p>
+            <div class="srt-shift-panes">
+              <label for="srt-shift-source">Phụ đề gốc
+                <textarea id="srt-shift-source" rows="8" maxlength="500000" spellcheck="false" placeholder="Dán nội dung SRT hoặc chọn tệp"></textarea>
+              </label>
+              <label for="srt-shift-output">Phụ đề đã dịch
+                <textarea id="srt-shift-output" rows="8" readonly spellcheck="false" placeholder="Kết quả xuất hiện sau khi xử lý"></textarea>
+              </label>
+            </div>
+            <div class="srt-shift-actions">
+              <button class="btn cyan" type="submit">Dịch mốc thời gian</button>
+              <button class="btn" type="button" data-srt-shift-copy disabled>Sao chép kết quả</button>
+              <button class="btn lime" type="button" data-srt-shift-download disabled>Tải tệp SRT</button>
+            </div>
+            <p class="srt-shift-status" data-srt-shift-status role="status" aria-live="polite"></p>
+          </fieldset>
+        </form>
+        <noscript><p>Bật JavaScript để dịch mốc thời gian trong trình duyệt. Bạn vẫn có thể đọc và đối chiếu ví dụ dưới đây.</p></noscript>
+        <section class="srt-shift-example" aria-labelledby="srt-example-title">
+          <h2 id="srt-example-title">Ví dụ dịch phụ đề muộn hơn 1,5 giây</h2>
+          <p>Đoạn đầu bắt đầu ở 1 giây và xuất hiện ở 2,5 giây sau khi dịch. Cả hai mốc của mỗi đoạn tăng đúng 1.500 mili giây.</p>
+          <div class="srt-shift-panes">
+            <figure>
+              <figcaption>Đầu vào</figcaption>
+              <pre id="srt-example-source">1
+00:00:01,000 --&gt; 00:00:02,500
+Máy quay đã sẵn sàng.
+Bắt đầu nhé!
+
+2
+00:00:03,125 --&gt; 00:00:04,250
+Ánh sáng vừa đủ.</pre>
+            </figure>
+            <figure>
+              <figcaption>Kết quả với mức dịch +1500</figcaption>
+              <pre id="srt-example-result">1
+00:00:02,500 --&gt; 00:00:04,000
+Máy quay đã sẵn sàng.
+Bắt đầu nhé!
+
+2
+00:00:04,625 --&gt; 00:00:05,750
+Ánh sáng vừa đủ.</pre>
+            </figure>
+          </div>
+          <p>Dùng định dạng <code>HH:MM:SS,mmm</code> và để một dòng trống giữa các khối. Công cụ kiểm tra từng khối rồi xử lý cùng một mức dịch cho cả tệp. Nếu mốc mới vượt giới hạn 00:00:00,000 đến 99:59:59,999, hãy điều chỉnh mức dịch và thử lại.</p>
+          <p>Tệp được đọc trên thiết bị của bạn. Giới hạn là 2 MB, 500.000 ký tự và 5.000 khối. Để lấy lời thoại phục vụ đọc giọng nói, dùng <strong>Dọn text/SRT</strong> trong mục Nội dung. Thao tác đó bỏ số thứ tự và mốc thời gian.</p>
+          <p><a class="srt-jump" href="/kham-pha/tien-ich/">Xem danh mục tiện ích</a> · <a class="srt-jump" href="/gioi-thieu/">Giới thiệu Hoang8.com</a></p>
+        </section>
+      </section>
+      <nav class="tabs" id="voice-tools" aria-label="Công cụ giọng nói và văn bản">
+        <button class="tab active" data-tab="editor">Nội dung</button>
+        <button class="tab" data-tab="voice">Voice Lab</button>
+        <button class="tab" data-tab="batch">Batch Folder</button>
+        <button class="tab" data-tab="rvc">RVC / Applio</button>
+        <button class="tab" data-tab="export">Xuất file</button>
+        <button class="tab" data-tab="settings">Dự án</button>
+      </nav>
+
+      <section class="tab-panel active" id="editor">
+        <div class="workflows">
+          <section class="workflow"><h3>1. Nhập text</h3><div class="grid-buttons"><label class="btn cyan">File text<input id="textFile" type="file" accept=".txt,.md,.srt,.vtt"></label><button class="btn cyan" id="pasteText">Dán clipboard</button><button class="btn" id="cleanText">Dọn text/SRT</button><button class="btn lime" id="loadDemo">Mẫu thử</button></div></section>
+          <section class="workflow"><h3>2. Tạo voice</h3><div class="grid-buttons"><button class="btn magenta" id="speakPreview">Đọc thử</button><button class="btn" id="stopSpeak">Dừng</button><button class="btn cyan" id="makeParts">Chia part</button><button class="btn lime" id="makeSsml">Tạo SSML</button></div></section>
+          <section class="workflow"><h3>3. Xuất</h3><div class="grid-buttons"><button class="btn cyan" id="downloadTxt">Tải TXT sạch</button><button class="btn cyan" id="downloadParts">Tải parts JSON</button><button class="btn lime" id="saveProject">Lưu dự án</button><button class="btn" id="exportProject">Export JSON</button></div></section>
+        </div>
+        <div class="editors">
+          <section><header><h3>Nội dung cần đọc</h3><span id="inputMeta">0 ký tự</span></header><textarea id="inputText" placeholder="Dán nội dung cần đọc, SRT hoặc truyện dài..."></textarea></section>
+          <section><header><h3>Output / Parts / SSML</h3><span id="outputMeta">0 part</span></header><textarea id="outputText"></textarea></section>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="voice"><div class="metrics"><div class="metric"><span>Ký tự</span><strong id="chars">0</strong></div><div class="metric"><span>Từ</span><strong id="words">0</strong></div><div class="metric"><span>Ước lượng</span><strong id="mins">0m</strong></div><div class="metric"><span>Parts</span><strong id="partsCount">0</strong></div></div><pre class="report" id="voiceReport"></pre></section>
+      <section class="tab-panel" id="batch"><div class="workflows single"><section class="workflow"><h3>Batch text</h3><div class="grid-buttons"><label class="btn cyan">Chọn nhiều file<input id="batchFiles" type="file" accept=".txt,.md,.srt,.vtt" multiple></label><button class="btn lime" id="runBatch">Phân tích batch</button><button class="btn cyan" id="downloadBatch">Tải manifest</button></div></section></div><pre class="report" id="batchReport">Chưa có batch.</pre></section>
+      <section class="tab-panel" id="rvc"><pre class="report">RVC/Applio trên HTML chỉ là bảng chuẩn bị cấu hình. Chức năng đổi màu giọng thật cần app Windows vì trình duyệt không chạy được Applio/env/model .pth trực tiếp.\n\nChecklist:\n- Đặt model .pth/.index vào RVC_Models.\n- Mở HHVoiceStudio.exe.\n- Chọn giọng TTS trước, sau đó chọn RVC conversion.\n- Render thử 15-30 giây trước khi batch dài.</pre></section>
+      <section class="tab-panel" id="export"><pre class="report" id="exportReport">Xuất file audio thật cần app Windows hoặc engine server. Bản HTML hỗ trợ chuẩn bị text sạch, parts, SSML và manifest để đưa sang app.</pre></section>
+      <section class="tab-panel" id="settings"><pre class="report" id="projectReport">Chưa lưu dự án.</pre></section>
+    </main>
 
     <aside>
       <section class="panel">
@@ -141,37 +265,10 @@
         <label>Số ký tự mỗi part <input id="partSize" type="number" value="1800"></label>
       </section>
     </aside>
-
-    <main>
-      <nav class="tabs">
-        <button class="tab active" data-tab="editor">Nội dung</button>
-        <button class="tab" data-tab="voice">Voice Lab</button>
-        <button class="tab" data-tab="batch">Batch Folder</button>
-        <button class="tab" data-tab="rvc">RVC / Applio</button>
-        <button class="tab" data-tab="export">Xuất file</button>
-        <button class="tab" data-tab="settings">Dự án</button>
-      </nav>
-
-      <section class="tab-panel active" id="editor">
-        <div class="workflows">
-          <section class="workflow"><h3>1. Nhập text</h3><div class="grid-buttons"><label class="btn cyan">File text<input id="textFile" type="file" accept=".txt,.md,.srt,.vtt"></label><button class="btn cyan" id="pasteText">Dán clipboard</button><button class="btn" id="cleanText">Dọn text/SRT</button><button class="btn lime" id="loadDemo">Mẫu thử</button></div></section>
-          <section class="workflow"><h3>2. Tạo voice</h3><div class="grid-buttons"><button class="btn magenta" id="speakPreview">Đọc thử</button><button class="btn" id="stopSpeak">Dừng</button><button class="btn cyan" id="makeParts">Chia part</button><button class="btn lime" id="makeSsml">Tạo SSML</button></div></section>
-          <section class="workflow"><h3>3. Xuất</h3><div class="grid-buttons"><button class="btn cyan" id="downloadTxt">Tải TXT sạch</button><button class="btn cyan" id="downloadParts">Tải parts JSON</button><button class="btn lime" id="saveProject">Lưu dự án</button><button class="btn" id="exportProject">Export JSON</button></div></section>
-        </div>
-        <div class="editors">
-          <section><header><h3>Nội dung cần đọc</h3><span id="inputMeta">0 ký tự</span></header><textarea id="inputText" placeholder="Dán nội dung cần đọc, SRT hoặc truyện dài..."></textarea></section>
-          <section><header><h3>Output / Parts / SSML</h3><span id="outputMeta">0 part</span></header><textarea id="outputText"></textarea></section>
-        </div>
-      </section>
-
-      <section class="tab-panel" id="voice"><div class="metrics"><div class="metric"><span>Ký tự</span><strong id="chars">0</strong></div><div class="metric"><span>Từ</span><strong id="words">0</strong></div><div class="metric"><span>Ước lượng</span><strong id="mins">0m</strong></div><div class="metric"><span>Parts</span><strong id="partsCount">0</strong></div></div><pre class="report" id="voiceReport"></pre></section>
-      <section class="tab-panel" id="batch"><div class="workflows single"><section class="workflow"><h3>Batch text</h3><div class="grid-buttons"><label class="btn cyan">Chọn nhiều file<input id="batchFiles" type="file" accept=".txt,.md,.srt,.vtt" multiple></label><button class="btn lime" id="runBatch">Phân tích batch</button><button class="btn cyan" id="downloadBatch">Tải manifest</button></div></section></div><pre class="report" id="batchReport">Chưa có batch.</pre></section>
-      <section class="tab-panel" id="rvc"><pre class="report">RVC/Applio trên HTML chỉ là bảng chuẩn bị cấu hình. Chức năng đổi màu giọng thật cần app Windows vì trình duyệt không chạy được Applio/env/model .pth trực tiếp.\n\nChecklist:\n- Đặt model .pth/.index vào RVC_Models.\n- Mở HHVoiceStudio.exe.\n- Chọn giọng TTS trước, sau đó chọn RVC conversion.\n- Render thử 15-30 giây trước khi batch dài.</pre></section>
-      <section class="tab-panel" id="export"><pre class="report" id="exportReport">Xuất file audio thật cần app Windows hoặc engine server. Bản HTML hỗ trợ chuẩn bị text sạch, parts, SSML và manifest để đưa sang app.</pre></section>
-      <section class="tab-panel" id="settings"><pre class="report" id="projectReport">Chưa lưu dự án.</pre></section>
-    </main>
   </div>
 
+  <script src="/public-seo-events.js?v=1" defer></script>
+  <script type="module" src="/projects/hh-voice-studio/srt-shift.mjs?v=1"></script>
   <script src="/projects/hh-voice-studio/app.js?v=1"></script>
 </body>
 </html>

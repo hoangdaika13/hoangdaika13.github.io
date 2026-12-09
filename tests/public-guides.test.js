@@ -9,7 +9,9 @@ const guides = {
   "/giai-rubik/": "/#/rubik/giai-khoi",
   "/game-online/": "/#/all-game",
   "/giai-toan/": "/#/mathcore",
-  "/diem-chuan-dai-hoc/": "/#/university"
+  "/diem-chuan-dai-hoc/": "/#/university",
+  "/dinh-dang-json/": "/#/tools/json-formatter",
+  "/tra-cuu-van-ban-phap-luat/": "/#/vietnam-law"
 };
 const read = (file) => readFileSync(join(__dirname, "..", file), "utf8");
 const loadPage = (route) => parse(read(route.slice(1) + "index.html"));
