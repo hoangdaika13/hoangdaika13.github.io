@@ -37,7 +37,7 @@
     return byName.get(value) || byId.get(value) || byId.get(aliases.get(value)) || byId.get(clean) || byId.get(aliases.get(clean)) || null;
   };
   const memory = { records: new Map(), history: new Map(), files: new Map() };
-  const active = { recognition: null, utterance: null, request: null, ocrWorker: null, ocrRun: null, clockListener: null, timers: new Set(), host: null, manifest: null, scope: "guest", epoch: 0, detach: null, urls: new Set(), voicesListener: null, ocrImage: null, ocrFile: null, mediaFile: null, mediaRecorder: null, mediaStream: null, mediaChunks: [], transcriptSegments: [], subtitleCues: [], subtitleOrigin: "manual", aiAttachment: null, dashboardUndo: [] };
+  const active = { recognition: null, utterance: null, request: null, ocrRun: null, ocrImageLoad: null, clockListener: null, timers: new Set(), host: null, manifest: null, scope: "guest", epoch: 0, detach: null, urls: new Set(), voicesListener: null, ocrImage: null, ocrFile: null, mediaFile: null, mediaRecorder: null, mediaStream: null, mediaChunks: [], transcriptSegments: [], subtitleCues: [], subtitleOrigin: "manual", aiAttachment: null, dashboardUndo: [] };
 
   function accountScope(options = {}) {
     if (globalThis.HHAllToolState?.accountScope) return globalThis.HHAllToolState.accountScope();
@@ -168,7 +168,9 @@
     if (!manifest) return { ok: false, reason: "Tool không tồn tại." };
     if (["voice-search", "speech-to-text"].includes(manifest.id) && !getRecognition()) return { ok: manifest.id === "speech-to-text", degraded: true, reason: "Nhận dạng micro chưa hỗ trợ trên trình duyệt này. Có thể nhập văn bản; chép file audio dùng adapter backend nếu cấu hình." };
     if (manifest.id === "text-to-speech" && !("speechSynthesis" in globalThis)) return { ok: true, degraded: true, reason: "Giọng thiết bị chưa hỗ trợ; tạo WAV vẫn dùng được nếu backend có cấu hình." };
-    if (manifest.id === "ocr" && !("TextDetector" in globalThis)) return { ok: true, degraded: true, reason: "OCR dùng Tesseract/WASM và dữ liệu Việt/Anh sẵn trong website; chỉ tải engine khi bạn nhấn Nhận dạng. Ảnh xử lý cục bộ, cần hỗ trợ Web Worker/WASM." };
+    if (manifest.id === "ocr" && !globalThis.Tesseract?.createWorker && !(globalThis.Worker && globalThis.WebAssembly)) {
+      return { ok: Boolean(globalThis.TextDetector), degraded: true, reason: globalThis.TextDetector ? "Trình duyệt nhận dạng bằng engine của thiết bị. Cài đặt ngôn ngữ do thiết bị quản lý." : "Nhận dạng cần Web Worker và WebAssembly. Vẫn có thể xem ảnh, nhập và xuất văn bản." };
+    }
     if (manifest.id === "ai-chat-assistant") return { ok: true, degraded: true, reason: "Soạn/lưu cuộc trò chuyện riêng trong All Tools. Gửi AI cần đăng nhập, backend và đồng ý chi phí; không tự gửi khi mở." };
     if (!globalThis.indexedDB && manifest.offline) return { ok: true, degraded: true, reason: "IndexedDB không khả dụng; dữ liệu chỉ được giữ trong phiên này." };
     return { ok: true, degraded: false, reason: "Sẵn sàng." };
@@ -176,11 +178,12 @@
 
   function shell(manifest, body) {
     const support = featureSupport(manifest);
+    const runtimeLabel = manifest.id === "ocr" ? "Trình duyệt · OCR cục bộ" : statusLabel(manifest.runtime);
     if (manifest.id === "speech-to-text") body += subtitleMarkup();
     if (manifest.id === "monaco-code-editor") body = body.replace('<div class="hh-tool__code-import">', `<div class="hh-tool__code-import">${button("cancel-code-import", "Hủy nhập đang đọc")}`);
     if (manifest.id === "text-to-speech") body += '<p class="hh-tool__help">Nên tạo đoạn ngắn khoảng 250 ký tự. WAV giới hạn 2 MB (khoảng 44 giây ở PCM 24 kHz mono 16-bit), không bảo đảm thời lượng theo số ký tự. Nội dung dài có thể bị từ chối sau khi nhà cung cấp đã tạo và vẫn tính phí. Không tự chia đoạn hoặc gọi API tiếp.</p>';
     return `<section class="hh-tool" data-hh-tool="${manifest.id}">
-      <header class="hh-tool__header"><div><small>ALL TOOLS · WORKSPACE RIÊNG</small><h3>${esc(manifest.name)}</h3><p>${esc(PURPOSES[manifest.id])}</p></div><div class="hh-tool__badges"><span data-runtime="${manifest.runtime}">${esc(statusLabel(manifest.runtime))}</span><span class="${support.ok ? support.degraded ? "is-warning" : "is-ready" : "is-error"}">${support.ok ? support.degraded ? "Có giới hạn" : "Sẵn sàng" : "Không hỗ trợ"}</span></div></header>
+      <header class="hh-tool__header"><div><small>ALL TOOLS · WORKSPACE RIÊNG</small><h3>${esc(manifest.name)}</h3><p>${esc(PURPOSES[manifest.id])}</p></div><div class="hh-tool__badges"><span data-runtime="${manifest.runtime}">${esc(runtimeLabel)}</span><span class="${support.ok ? support.degraded ? "is-warning" : "is-ready" : "is-error"}">${support.ok ? support.degraded ? "Có giới hạn" : "Sẵn sàng" : "Không hỗ trợ"}</span></div></header>
       <div class="hh-tool__notice ${support.ok ? support.degraded ? "is-warning" : "" : "is-error"}" data-tool-notice role="status" aria-live="polite">${esc(support.reason)}</div>
       <div class="hh-tool__body">${body}</div>
       <footer class="hh-tool__footer"><span data-tool-state="idle"><i></i> Đang chờ</span><span>Lưu riêng tài khoản · ${globalThis.indexedDB ? "IndexedDB" : "bộ nhớ phiên"}</span><span>Không lưu API key trong trình duyệt</span></footer>
@@ -188,7 +191,7 @@
   }
 
   const field = (label, control, hint = "") => `<label class="hh-tool__field"><span>${esc(label)}</span>${control}${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
-  const button = (action, label, kind = "") => `<button type="button" data-tool-action="${action}" class="${kind}">${esc(label)}</button>`;
+  const button = (action, label, kind = "", disabled = false) => `<button type="button"${disabled ? " disabled" : ""} data-tool-action="${action}" class="${kind}">${esc(label)}</button>`;
   const textArea = (name, placeholder, value = "") => `<textarea data-tool-input="${name}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`;
   const output = (label = "Kết quả") => `<section class="hh-tool__output"><header><strong>${esc(label)}</strong><button type="button" data-tool-action="copy-output">Sao chép</button></header><pre data-tool-output>Chưa có kết quả.</pre></section>`;
   const consent = '<label class="hh-tool__consent"><input type="checkbox" data-tool-paid-consent> Tôi đồng ý gửi nội dung tới backend AI; có thể tính phí API. Không tự thử lại.</label>';
@@ -215,8 +218,34 @@
     if (manifest.id === "auto-save") return shell(manifest, `<div class="hh-tool__grid"><section class="hh-tool__panel"><div class="hh-tool__form">${field("Tài liệu", '<input data-tool-input="title" value="Bản nháp Auto Save">')}${field("Nội dung", textArea("document", "Mọi thay đổi được lưu sau 600 ms..."), "Lưu riêng tài khoản. Khi lỗi, giữ nội dung và dùng Lưu ngay để thử lại hoặc Xuất bản nháp.")}<div class="hh-tool__actions">${button("save-document", "Lưu ngay", "is-primary")}${button("restore-document", "Khôi phục")}${button("clear-document", "Xóa bản nháp")}${button("export-document", "Xuất bản nháp")}</div><div class="hh-tool__save-state" data-tool-save-state>Chưa có thay đổi.</div></div></section>${output("Nhật ký lưu")}</div>`);
     if (manifest.id === "version-history") return shell(manifest, `<div class="hh-tool__split"><section class="hh-tool__panel"><div class="hh-tool__form">${field("Nhãn phiên bản", '<input data-tool-input="label" maxlength="180" placeholder="Ví dụ: Trước khi chỉnh sửa">')}${field("Nội dung đang sửa", textArea("document", "Nội dung cần lưu phiên bản..."))}<p class="hh-tool__help" data-tool-version-context>Đang soạn tài liệu riêng; không chỉnh workspace khác.</p><div class="hh-tool__actions">${button("create-version", "Tạo phiên bản", "is-primary")}${button("export-version-draft", "Xuất bản đang sửa")}${button("export-versions", "Xuất lịch sử")}</div><p class="hh-tool__help">Khôi phục chỉ đổi nội dung ở đây; tự lưu snapshot nội dung hiện tại trước khi thay thế. Nếu chuyển nhóm tài liệu, cần xác nhận lần hai. Không ghi đè phần vừa nhập trong lúc đọc/lưu. Giữ nguyên snapshot đến 500 KB UTF-8 và định dạng cũ 200.000 ký tự.</p></div>${output("So sánh snapshot hoặc hai bản được chọn")}</section><div><header class="hh-tool__version-toolbar">${field("Tìm nhãn hoặc nội dung", '<input data-tool-input="version-filter" placeholder="Tìm snapshot…">')}${field("Nhóm tài liệu", '<select data-tool-input="version-document"><option value="all">Tất cả nhóm</option></select>')}${field("Sắp xếp", '<select data-tool-input="version-sort"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="label">Theo nhãn</option></select>')}${field("Mỗi trang", '<select data-tool-input="version-page-size"><option value="20">20 bản</option><option value="50">50 bản</option></select>')}</header><div class="hh-tool__actions">${button("compare-selected-versions", "So sánh hai bản đã chọn")}${button("clear-version-selection", "Bỏ chọn")}<span data-tool-version-selection role="status">Chưa chọn snapshot.</span></div><section class="hh-tool__collection" data-tool-list></section><footer class="hh-tool__version-pagination">${button("version-prev", "Trang trước")}<span data-tool-version-page role="status"></span>${button("version-next", "Trang sau")}</footer></div></div>`);
     if (manifest.id === "file-explorer") return shell(manifest, `<section class="hh-tool__files"><header><label class="hh-tool__file-button">Chọn tệp<input type="file" data-tool-file multiple></label>${field("Thư mục hiện tại", '<select data-tool-input="file-folder"><option value="">Gốc</option></select>')}<input data-tool-input="file-filter" aria-label="Tìm tệp" placeholder="Tên hoặc loại tệp…"><input data-tool-input="folder-name" aria-label="Tên thư mục mới" placeholder="Tên thư mục mới">${button("new-folder", "Tạo thư mục")}${button("delete-folder", "Xóa thư mục trống")}</header><p class="hh-tool__help">Tệp chỉ nằm trên thiết bị và tài khoản hiện tại. HTML/SVG không được chạy; sửa văn bản tối đa 500 KB, tải lên tối đa 20 MB/tệp.</p><div class="hh-tool__file-layout"><div data-tool-list class="hh-tool__file-list"></div><section class="hh-tool__preview" data-tool-preview><div class="hh-tool__empty">Chọn một tệp để xem trước.</div></section></div></section>`);
-    if (manifest.id === "monaco-code-editor") return shell(manifest, `<section class="hh-tool__code"><header>${field("Tài liệu đang mở", '<select data-tool-input="code-document"><option value="">Chưa có tài liệu</option></select>')}${button("new-code", "Tài liệu mới")}${button("duplicate-code", "Nhân bản thành mới")}${field("Tên file", '<input data-tool-input="code-title" maxlength="180" value="main.js">')}<select aria-label="Ngôn ngữ code" data-tool-input="language"><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="json">JSON</option><option value="html">HTML</option><option value="css">CSS</option><option value="markdown">Markdown</option><option value="plaintext">Văn bản TXT</option></select>${button("format-code", "Format")}${button("save-code", "Lưu tài liệu")}${button("rename-code", "Đổi tên/ngôn ngữ")}${button("delete-code", "Xóa tài liệu")}${button("version-code", "Snapshot")}${button("diff-code", "So với bản lưu")}${button("export-code", "Xuất file")}</header><div class="hh-tool__code-import"><label class="hh-tool__file-button">Nhập file UTF-8<input type="file" accept=".js,.mjs,.cjs,.ts,.json,.html,.htm,.css,.md,.markdown,.txt" data-tool-code-file></label>${field("Khi tên file đã có", '<select data-tool-input="code-import-duplicate"><option value="rename">Tạo bản sao tên mới · giữ bản cũ</option><option value="reject">Dừng nếu trùng tên</option><option value="open">Chỉ mở bản đã có · không nhập tệp</option></select>')}<p class="hh-tool__help">Tệp UTF-8 tối đa 500 KB và 200.000 ký tự; chuẩn hóa CRLF thành LF. HTML/CSS/code chỉ được soạn, không chạy. Không nhập secret nếu bạn không muốn lưu trên thiết bị.</p></div><details class="hh-tool__code-library" open><summary>Tài liệu riêng trên thiết bị</summary>${field("Tìm tên hoặc ngôn ngữ", '<input data-tool-input="code-filter" placeholder="Tìm tài liệu đã lưu…">')}<div data-tool-code-documents></div></details><div class="hh-tool__code-status"><span data-tool-code-meta></span><span data-tool-code-save-state role="status" aria-live="polite"></span></div><div data-tool-editor class="hh-tool__editor"><textarea aria-label="Mã nguồn · không thực thi" data-tool-input="code" maxlength="200000" spellcheck="false" placeholder="Soạn tài liệu mới hoặc nhập file…"></textarea></div><div data-tool-code-diff class="hh-tool__code-diff" hidden></div><section data-tool-code-problems class="hh-tool__code-problems" aria-label="Chẩn đoán cú pháp" aria-live="polite"></section><footer data-tool-editor-status>Editor văn bản sẵn sàng; đang tải Monaco cục bộ. Nội dung không được thực thi.</footer></section>`);
-    return shell(manifest, `<div class="hh-tool__grid"><section class="hh-tool__panel"><div class="hh-tool__form"><label class="hh-tool__file-button">Chọn ảnh<input type="file" accept="image/*" data-tool-ocr-file></label><div class="hh-tool__ocr-stage"><canvas data-tool-ocr-canvas width="960" height="540"></canvas><div class="hh-tool__empty" data-tool-ocr-empty>Chọn ảnh để crop và nhận dạng.</div></div><div class="hh-tool__row">${field("Ngôn ngữ", '<select data-tool-input="ocr-language"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="vi+en">Việt + Anh</option></select>')}${field("Crop X / Y / W / H", '<div class="hh-tool__crop"><input type="number" data-tool-input="crop-x" value="0" min="0"><input type="number" data-tool-input="crop-y" value="0" min="0"><input type="number" data-tool-input="crop-w" value="0" min="0"><input type="number" data-tool-input="crop-h" value="0" min="0"></div>')}</div><div class="hh-tool__actions">${button("apply-crop", "Áp dụng crop")}${button("recognize-ocr", "Nhận dạng", "is-primary")}${button("export-ocr", "Xuất TXT")}</div></div></section><section class="hh-tool__output"><header><strong>Kết quả OCR</strong><span data-tool-confidence>Confidence: —</span></header><textarea data-tool-input="ocr-result" placeholder="Văn bản nhận dạng sẽ xuất hiện ở đây..."></textarea></section></div>`);
+    if (manifest.id === "monaco-code-editor") return shell(manifest, `<section class="hh-tool__code"><header>${field("Tài liệu đang mở", '<select data-tool-input="code-document"><option value="">Chưa có tài liệu</option></select>')}${button("new-code", "Tài liệu mới")}${button("duplicate-code", "Nhân bản thành mới")}${field("Tên file", '<input data-tool-input="code-title" maxlength="180" value="main.js">')}<select aria-label="Ngôn ngữ code" data-tool-input="language"><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="json">JSON</option><option value="html">HTML</option><option value="css">CSS</option><option value="markdown">Markdown</option><option value="plaintext">Văn bản TXT</option></select>${button("format-code", "Format")}${button("save-code", "Lưu tài liệu")}${button("rename-code", "Đổi tên/ngôn ngữ")}${button("delete-code", "Xóa tài liệu")}${button("version-code", "Snapshot")}${button("diff-code", "So với bản lưu")}${button("export-code", "Xuất file")}</header><div class="hh-tool__code-import"><label class="hh-tool__file-button">Nhập file UTF-8<input type="file" accept=".js,.mjs,.cjs,.ts,.json,.html,.htm,.css,.md,.markdown,.txt" data-tool-code-file></label>${field("Khi tên file đã có", '<select data-tool-input="code-import-duplicate"><option value="rename">Tạo bản sao tên mới · giữ bản cũ</option><option value="reject">Dừng nếu trùng tên</option><option value="open">Chỉ mở bản đã có · không nhập tệp</option></select>')}<p class="hh-tool__help">Tệp UTF-8 tối đa 500 KB và 200.000 ký tự; chuẩn hóa CRLF thành LF. HTML/CSS/code chỉ được soạn, không chạy. Không nhập secret nếu bạn không muốn lưu trên thiết bị.</p></div><details class="hh-tool__code-library" open><summary>Tài liệu riêng trên thiết bị</summary>${field("Tìm tên hoặc ngôn ngữ", '<input data-tool-input="code-filter" placeholder="Tìm tài liệu đã lưu…">')}<div data-tool-code-documents></div></details><div class="hh-tool__code-status"><span data-tool-code-meta></span><span data-tool-code-save-state role="status" aria-live="polite"></span></div><div data-tool-editor class="hh-tool__editor"><div data-tool-monaco-surface class="hh-tool__monaco-surface" hidden></div><textarea aria-label="Mã nguồn · không thực thi" data-tool-input="code" maxlength="200000" spellcheck="false" placeholder="Soạn tài liệu mới hoặc nhập file…"></textarea></div><div data-tool-code-diff class="hh-tool__code-diff" hidden></div><section data-tool-code-problems class="hh-tool__code-problems" aria-label="Chẩn đoán cú pháp" aria-live="polite"></section><footer data-tool-editor-status>Editor văn bản sẵn sàng; đang tải Monaco cục bộ. Nội dung không được thực thi.</footer></section>`);
+    const cropInputs = [
+      ["crop-x", "Trái (X)", 0], ["crop-y", "Trên (Y)", 0],
+      ["crop-w", "Rộng", 1], ["crop-h", "Cao", 1]
+    ].map(([name, label, min]) => field(label, `<input type="number" data-tool-input="${name}" min="${min}" step="1" inputmode="numeric" disabled>`)).join("");
+    return shell(manifest, `<div class="hh-tool__grid">
+      <section class="hh-tool__panel"><div class="hh-tool__form">
+        <div class="hh-tool__actions"><label class="hh-tool__file-button">Chọn ảnh<input type="file" accept="image/*" data-tool-ocr-file></label></div>
+        <div class="hh-tool__ocr-stage">
+          <canvas data-tool-ocr-canvas role="img" aria-label="Vùng ảnh dùng để nhận dạng" hidden></canvas>
+          <p class="hh-tool__empty" data-tool-ocr-empty>Chọn ảnh có chữ rõ nét. Ảnh được xử lý trên thiết bị.</p>
+        </div>
+        <p class="hh-tool__ocr-preview" data-tool-ocr-preview role="status"></p>
+        <fieldset class="hh-tool__ocr-crop"><legend>Vùng nhận dạng (px)</legend><div class="hh-tool__crop">${cropInputs}</div></fieldset>
+        ${field("Ngôn ngữ", '<select data-tool-input="ocr-language"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="vi+en" selected>Việt + Anh</option></select>')}
+        <div class="hh-tool__actions">
+          ${button("recognize-ocr", "Nhận dạng", "is-primary", true)}
+          ${button("apply-crop", "Xem vùng cắt", "", true)}
+          ${button("reset-ocr-crop", "Dùng cả ảnh", "", true)}
+          ${button("cancel-ocr", "Hủy nhận dạng", "", true)}
+        </div>
+      </div></section>
+      <section class="hh-tool__output">
+        <header><strong>Kết quả OCR</strong><span data-tool-confidence>Chưa nhận dạng</span></header>
+        <textarea aria-label="Văn bản nhận dạng" data-tool-input="ocr-result" placeholder="Văn bản nhận dạng sẽ xuất hiện ở đây..."></textarea>
+        <div class="hh-tool__actions hh-tool__ocr-result-actions">${button("copy-output", "Sao chép")}${button("export-ocr", "Xuất TXT")}</div>
+      </section>
+    </div>`);
   }
 
   function markup(manifest) {
@@ -506,7 +535,7 @@
     const epoch = active.epoch, owner = scopeFor(host);
     if (manifest.id === "monaco-code-editor" && live(host, epoch)) { host._codeDraftState = "saving"; updateCodeStatus(host); }
     try {
-      const write = () => manifest.id === "monaco-code-editor" ? mutateCodeRecords(host, owner, epoch, (rows, put) => { if (!rows.some(row => row.type === "code-deleted" && row.sourceDocument === snapshot.codeDocument)) put(snapshot); }, false) : storage.put("records", snapshot, owner);
+      const write = () => manifest.id === "monaco-code-editor" ? mutateWorkspaceRecords(host, owner, epoch, (rows, put) => { if (!rows.some(row => row.type === "code-deleted" && row.sourceDocument === snapshot.codeDocument)) put(snapshot); }, false) : storage.put("records", snapshot, owner);
       const pending = manifest.id === "monaco-code-editor" ? (host._codeDraftWrite || Promise.resolve()).catch(() => {}).then(write) : write();
       if (manifest.id === "monaco-code-editor") host._codeDraftWrite = pending;
       const result = await pending;
@@ -812,7 +841,7 @@
     if (manifest.id === "speech-to-text") renderSubtitleTimeline(host);
     if (manifest.id === "version-history") { await renderCollection(host, "versions"); renderVersionContext(host); }
     if (!live(host, epoch)) return;
-    if (manifest.id === "ocr") host.querySelector('[data-tool-action="recognize-ocr"]')?.insertAdjacentHTML("afterend", button("cancel-ocr", "Hủy nhận dạng"));
+    if (manifest.id === "ocr") updateOcrControls(host);
     if (["drag-drop-dashboard", "widget-marketplace"].includes(manifest.id)) {
       host._clockTimer = null;
       const tick = () => { if (!live(host, epoch) || globalThis.document?.hidden || host._clockTimer) return; host.querySelectorAll("[data-widget-clock]").forEach(node => node.textContent = new Date().toLocaleTimeString("vi-VN")); const timer = setTimeout(() => { active.timers.delete(timer); host._clockTimer = null; tick(); }, 1000); host._clockTimer = timer; active.timers.add(timer); }; tick();
@@ -836,18 +865,16 @@
     active.host?._capabilityRequest?.abort?.();
     const speechPreview = active.host?.querySelector("[data-tool-tts-preview]"); speechPreview?.pause?.(); speechPreview?.removeAttribute?.("src"); speechPreview?.load?.();
     if (active.host) { active.host._ttsBlob = null; active.host._ttsUrl = null; }
-    if (active.ocrRun) active.ocrRun.canceled = true; active.ocrRun = null;
-    active.ocrWorker?.terminate?.().catch?.(() => {}); active.ocrWorker = null;
+    stopOcr();
+    active.ocrImageLoad = null;
     if ("speechSynthesis" in globalThis) { if (active.utterance) { active.utterance.onstart = null; active.utterance.onend = null; active.utterance.onerror = null; speechSynthesis.cancel(); } if (active.voicesListener) speechSynthesis.removeEventListener?.("voiceschanged", active.voicesListener); } active.voicesListener = null; active.utterance = null;
     if (active.mediaRecorder) { active.mediaRecorder.onstop = null; active.mediaRecorder.ondataavailable = null; }
     active.mediaRecorder?.state !== "inactive" && active.mediaRecorder?.stop?.();
     active.mediaStream?.getTracks?.().forEach(track => track.stop());
     active.timers.forEach(timer => clearTimeout(timer)); active.timers.clear();
     if (active.clockListener) globalThis.document?.removeEventListener?.("visibilitychange", active.clockListener); active.clockListener = null;
-    const editor = active.host?.querySelector("[data-tool-editor]")?._editor, model = editor?.getModel?.();
-    active.host?._codeMarkerListener?.dispose?.(); active.host?._codeChangeListener?.dispose?.(); active.host?._codeCursorListener?.dispose?.();
-    active.host?._diffEditor?.dispose?.(); active.host?._diffModels?.forEach(item => item.dispose());
-    editor?.dispose?.(); model?.dispose?.();
+    if (active.host) disposeCodeEditor(active.host, active.host.querySelector("[data-tool-editor]"));
+    if (active.host) clearCodeDiff(active.host);
     if (active.manifest?.id === "monaco-code-editor") {
       // Public defaults events reset language-service worker managers before terminating our workers.
       const languages = globalThis.monaco?.languages;
@@ -884,7 +911,13 @@
       return result;
     }]));
     const outputNode = host.querySelector("[data-tool-output]");
-    if (action === "copy-output") { await navigator.clipboard.writeText(outputNode?.textContent || getValue(host, "ocr-result")); return notice(host, "Đã sao chép kết quả."); }
+    if (action === "copy-output") {
+      const text = outputNode?.textContent || getValue(host, "ocr-result");
+      if (!text.trim()) throw new Error("Chưa có kết quả để sao chép.");
+      if (!globalThis.navigator?.clipboard?.writeText) throw new Error("Không thể dùng clipboard. Hãy chọn văn bản kết quả để sao chép.");
+      try { await navigator.clipboard.writeText(text); } catch { throw new Error("Không thể dùng clipboard. Hãy chọn văn bản kết quả để sao chép."); }
+      return notice(host, "Đã sao chép kết quả.");
+    }
     if (["subtitle-import", "subtitle-from-transcript", "subtitle-add", "subtitle-sort", "subtitle-validate", "subtitle-clear", "subtitle-up", "subtitle-down", "subtitle-delete"].includes(action)) {
       if (manifest.id !== "speech-to-text") throw new Error("Timeline chỉ thuộc Speech To Text.");
       if (action === "subtitle-import" || action === "subtitle-from-transcript") {
@@ -1067,9 +1100,15 @@
     if (manifest.id === "monaco-code-editor" && action === "open-code-document") return openCodeDocument(host, buttonNode.dataset.recordId);
     if (manifest.id === "monaco-code-editor" && action === "cancel-code-import") { if (host._codeImportToken) host._codeImportToken.canceled = true; host._codeImportToken = null; return notice(host, "Đã hủy dùng kết quả nhập file. Nội dung đang soạn vẫn giữ; việc đọc file của trình duyệt có thể đã bắt đầu."); }
     if (manifest.id === "monaco-code-editor" && ["format-code", "save-code", "version-code", "export-code", "new-code", "diff-code", "close-code-diff", "rename-code", "delete-code", "duplicate-code"].includes(action)) return codeAction(host, action, buttonNode);
-    if (action === "apply-crop") return drawOcr(host, true);
+    if (action === "apply-crop") { drawOcr(host); return notice(host, "Đã cập nhật vùng nhận dạng."); }
+    if (action === "reset-ocr-crop") { resetOcrCrop(host); drawOcr(host); return notice(host, "Đã chọn toàn bộ ảnh."); }
     if (action === "recognize-ocr") return recognizeOcr(host);
-    if (action === "cancel-ocr") { if (active.ocrRun) active.ocrRun.canceled = true; active.ocrWorker?.terminate?.().catch?.(() => {}); active.ocrWorker = null; active.ocrRun = null; return notice(host, "Đã dừng OCR cục bộ. Ảnh và văn bản đang sửa vẫn còn."); }
+    if (action === "cancel-ocr") {
+      stopOcr();
+      updateOcrControls(host);
+      setState(host, "idle", "Đã hủy");
+      return notice(host, "Đã dừng OCR. Ảnh và văn bản đang sửa vẫn còn.");
+    }
     if (action === "export-ocr") { const text = getValue(host, "ocr-result"); if (!text.trim()) throw new Error("Chưa có kết quả OCR để xuất."); download("ocr-result.txt", text); return; }
     throw new Error("Thao tác không thuộc workspace này hoặc chưa được hỗ trợ.");
   }
@@ -1144,26 +1183,63 @@
     }).catch(error => { monacoLoader = null; throw error; });
     return monacoLoader;
   }
+  function codeTheme(host) {
+    const configured = host.querySelector("[data-hh-tool]")?.dataset?.colorMode;
+    const appTheme = globalThis.document?.body?.dataset?.appTheme;
+    return (configured ? configured === "light" : ["light", "basic-light", "warm"].includes(appTheme)) ? "vs" : "vs-dark";
+  }
+
   async function mountCodeEditor(host) {
     const epoch = active.epoch, status = host.querySelector("[data-tool-editor-status]");
     if (globalThis.matchMedia?.("(max-width: 600px), (pointer: coarse)").matches) { if (status) status.textContent = "Editor văn bản dành cho mobile: lưu, xuất và format JSON. Monaco không hỗ trợ trình duyệt mobile chính thức."; return; }
+    const holder = host.querySelector("[data-tool-editor]"), surface = host.querySelector("[data-tool-monaco-surface]"), input = getInput(host, "code");
+    let model;
     try {
       const runtime = await loadLocalMonaco(); if (!live(host, epoch)) return;
-      const holder = host.querySelector("[data-tool-editor]"), source = getValue(host, "code"); holder.innerHTML = "";
+      const source = input.value;
       runtime.languages.typescript?.javascriptDefaults?.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
       runtime.languages.typescript?.typescriptDefaults?.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false });
       runtime.languages.json?.jsonDefaults?.setDiagnosticsOptions({ validate: true, allowComments: false, enableSchemaRequest: false, schemas: [] });
-      const model = runtime.editor.createModel(source, getValue(host, "language") || "javascript");
+      model = runtime.editor.createModel(source, getValue(host, "language") || "javascript");
       // Monaco 0.55.1's automatic word-highlighter leaves its cursor/focus delay promise
       // unobserved when disposal cancels it. Keep that optional contribution idle from
       // creation; normal search, selection highlighting and diagnostics remain available.
-      holder._editor = monaco.editor.create(holder, { model, theme: "vs-dark", automaticLayout: true, fontSize: 15, wordWrap: "on", tabSize: 2, scrollBeyondLastLine: false, occurrencesHighlight: "off", minimap: { enabled: false }, ariaLabel: "Monaco Code Editor riêng · không chạy code" });
+      surface.hidden = false;
+      holder._editor = runtime.editor.create(surface, { model, theme: codeTheme(host), automaticLayout: true, fontSize: 15, wordWrap: "on", tabSize: 2, scrollBeyondLastLine: false, occurrencesHighlight: "off", minimap: { enabled: false }, ariaLabel: "Monaco Code Editor riêng · không chạy code" });
       host._codeEngine = "monaco";
       host._codeChangeListener = holder._editor.onDidChangeModelContent(() => { if (live(host, epoch)) { host._codeEditRevision = (host._codeEditRevision || 0) + 1; scheduleDraft(host, active.manifest); if (status) status.textContent = "Monaco · có thay đổi chưa lưu vào tài liệu; bản nháp đang giữ tự động."; } });
       host._codeCursorListener = holder._editor.onDidChangeCursorPosition(() => { if (live(host, epoch)) updateCodeStatus(host); }); updateCodeStatus(host);
       host._codeMarkerListener = runtime.editor.onDidChangeMarkers(() => { if (!live(host, epoch)) return; const model = holder._editor.getModel(), problems = host.querySelector("[data-tool-code-problems]"); if (!model || !problems) return; const markers = runtime.editor.getModelMarkers({ resource: model.uri }).slice(0, 50); problems.textContent = markers.length ? markers.map(item => `Dòng ${item.startLineNumber}:${item.startColumn} · ${item.message}`).join("\n") : "Chẩn đoán Monaco: chưa phát hiện lỗi. Đây không phải kiểm thử thực thi."; });
+      if (globalThis.MutationObserver) {
+        const studio = host.querySelector("[data-hh-tool]");
+        host._codeThemeObserver = new MutationObserver(() => { if (live(host, epoch)) runtime.editor.setTheme(codeTheme(host)); });
+        host._codeThemeObserver.observe(studio, { attributeFilter: ["data-color-mode"] });
+        host._codeThemeObserver.observe(document.body, { attributeFilter: ["data-app-theme"] });
+      }
+      input.hidden = true;
       if (status) status.textContent = "Monaco 0.55.1 cục bộ · Ctrl+F tìm, Ctrl+H thay thế, F1 lệnh. Không chạy code.";
-    } catch (error) { if (live(host, epoch)) { if (status) status.textContent = error.message; notice(host, error.message, "warning"); } }
+    } catch (error) {
+      if (!live(host, epoch)) return;
+      disposeCodeEditor(host, holder, model);
+      surface.hidden = true;
+      input.hidden = false;
+      host._codeEngine = "native";
+      if (status) status.textContent = "Đang dùng trình soạn thảo văn bản.";
+      notice(host, error.message, "warning");
+    }
+  }
+  function disposeCodeEditor(host, holder, model = holder?._editor?.getModel?.()) {
+    host._codeThemeObserver?.disconnect();
+    host._codeThemeObserver = null;
+    for (const key of ["_codeMarkerListener", "_codeChangeListener", "_codeCursorListener"]) {
+      host[key]?.dispose?.();
+      host[key] = null;
+    }
+    if (holder?._editor) {
+      holder._editor.dispose();
+      holder._editor = null;
+    }
+    model?.dispose?.();
   }
   async function renderCodeDocuments(host) {
     const epoch = active.epoch, select = getInput(host, "code-document"); if (!select) return;
@@ -1177,19 +1253,19 @@
   function codeAbort() { const error = new Error("Editor đã đóng hoặc tài khoản đã đổi."); error.name = "AbortError"; return error; }
   function captureCodeState(host) { return { id: host.dataset.codeDocument, title: getValue(host, "code-title"), language: getValue(host, "language"), content: editorValue(host), revision: host._codeEditRevision || 0 }; }
   function codeStateMatches(host, state) { return state.id === host.dataset.codeDocument && state.title === getValue(host, "code-title") && state.language === getValue(host, "language") && state.content === editorValue(host) && state.revision === (host._codeEditRevision || 0); }
-  async function mutateCodeRecords(host, owner, epoch, apply, requireLive = true) {
+  async function mutateWorkspaceRecords(host, owner, epoch, apply, requireLive = true) {
     const db = await openDb(), check = () => { if (requireLive && !live(host, epoch)) throw codeAbort(); }, stored = row => ({ ...row, id: scopedId(row.id, owner), localId: row.id, owner, schema: 2 });
     try { check(); } catch (error) { db?.close(); throw error; }
     if (!db) {
-      if (globalThis.indexedDB) throw new Error("IndexedDB chưa mở được; chưa thay đổi tài liệu code.");
+      if (globalThis.indexedDB) throw new Error("IndexedDB chưa mở được; dữ liệu cũ được giữ nguyên.");
       const before = new Map(memory.records);
       try { apply([...memory.records.values()].filter(row => row.owner === owner).map(publicRow), row => { const value = stored(row); memory.records.set(value.id, structuredCloneSafe(value)); }, id => memory.records.delete(scopedId(id, owner))); }
       catch (error) { memory.records = before; throw error; } return;
     }
     await new Promise((resolve, reject) => {
       const tx = db.transaction("records", "readwrite"), store = tx.objectStore("records"), request = store.getAll();
-      request.onsuccess = () => { try { check(); apply((request.result || []).filter(row => row.owner === owner).map(publicRow), row => store.put(stored(row)), id => store.delete(scopedId(id, owner))); } catch (error) { tx._codeError = error; tx.abort(); } };
-      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => {}; tx.onabort = () => { db.close(); reject(tx._codeError || tx.error || new Error("Giao dịch code thất bại; dữ liệu cũ được giữ nguyên.")); };
+      request.onsuccess = () => { try { check(); apply((request.result || []).filter(row => row.owner === owner).map(publicRow), row => store.put(stored(row)), id => store.delete(scopedId(id, owner))); } catch (error) { tx._workspaceError = error; tx.abort(); } };
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => {}; tx.onabort = () => { db.close(); reject(tx._workspaceError || tx.error || new Error("Lưu dữ liệu thất bại; dữ liệu cũ được giữ nguyên.")); };
     });
   }
   async function readCodeDocuments(host, owner, epoch) { const rows = await storage.list("records", row => ["code", "code-deleted"].includes(row.type), owner); if (!live(host, epoch)) throw codeAbort(); const deleted = new Set(rows.filter(row => row.type === "code-deleted").map(row => row.sourceDocument)); return rows.filter(row => row.type === "code" && !deleted.has(row.id)).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))); }
@@ -1243,7 +1319,7 @@
     if (rows.length >= 200) throw new Error("Code Editor giới hạn 200 tài liệu; xuất hoặc xóa bớt trước khi tạo thêm.");
     if (open) { await codeAction(host, "save-code"); if (!live(host, epoch)) throw codeAbort(); if (codeHasChanges(host)) throw new Error("Bạn vừa nhập thêm; chưa mở file mới. Lưu lại hoặc xuất trước."); }
     const state = open ? captureCodeState(host) : null, row = { id: uid("code"), type: "code", title: name, language, content, updatedAt: new Date().toISOString() };
-    await mutateCodeRecords(host, owner, epoch, (records, put) => { if (token?.canceled) throw codeAbort(); if (state && !codeStateMatches(host, state)) throw new Error("Bạn vừa nhập thêm; chưa mở file mới."); const deleted = new Set(records.filter(item => item.type === "code-deleted").map(item => item.sourceDocument)), current = records.filter(item => item.type === "code" && !deleted.has(item.id)); if (current.length >= 200) throw new Error("Code Editor giới hạn 200 tài liệu."); row.title = uniqueCodeFilename(name, language, current); put(row); });
+    await mutateWorkspaceRecords(host, owner, epoch, (records, put) => { if (token?.canceled) throw codeAbort(); if (state && !codeStateMatches(host, state)) throw new Error("Bạn vừa nhập thêm; chưa mở file mới."); const deleted = new Set(records.filter(item => item.type === "code-deleted").map(item => item.sourceDocument)), current = records.filter(item => item.type === "code" && !deleted.has(item.id)); if (current.length >= 200) throw new Error("Code Editor giới hạn 200 tài liệu."); row.title = uniqueCodeFilename(name, language, current); put(row); });
     if (!live(host, epoch)) throw codeAbort(); if (open) { if (!codeStateMatches(host, state)) throw new Error(`Đã tạo “${row.title}”; bạn vừa nhập thêm nên chưa mở file mới. Nội dung hiện tại vẫn giữ.`); setCodeDocument(host, row); await renderCodeDocuments(host); } return row;
   }
   async function importCodeFile(host, file) {
@@ -1255,7 +1331,7 @@
   }
   async function commitCodeRemoval(host, id, expectedUpdatedAt, snapshots, title, state) {
     const owner = scopeFor(host), epoch = active.epoch, marker = { id: `code-deleted-${id}`, type: "code-deleted", sourceDocument: id, title, createdAt: new Date().toISOString() };
-    await mutateCodeRecords(host, owner, epoch, (rows, put, remove) => { const row = rows.find(item => item.id === id), draft = rows.find(item => item.id === "draft-monaco-code-editor"); if (!codeStateMatches(host, state)) throw new Error("Bạn vừa nhập thêm; chưa xóa tài liệu."); if (row?.updatedAt !== expectedUpdatedAt) throw new Error("Tài liệu vừa đổi ở nơi khác. Chưa xóa; mở lại revision mới hoặc nhân bản nội dung hiện tại."); snapshots.forEach(put); put(marker); remove(id); if (draft?.codeDocument === id) remove(draft.id); });
+    await mutateWorkspaceRecords(host, owner, epoch, (rows, put, remove) => { const row = rows.find(item => item.id === id), draft = rows.find(item => item.id === "draft-monaco-code-editor"); if (!codeStateMatches(host, state)) throw new Error("Bạn vừa nhập thêm; chưa xóa tài liệu."); if (row?.updatedAt !== expectedUpdatedAt) throw new Error("Tài liệu vừa đổi ở nơi khác. Chưa xóa; mở lại revision mới hoặc nhân bản nội dung hiện tại."); snapshots.forEach(put); put(marker); remove(id); if (draft?.codeDocument === id) remove(draft.id); });
   }
   function editorValue(host) { const editor = host.querySelector("[data-tool-editor]")?._editor; return editor ? editor.getValue() : getValue(host, "code"); }
   function setEditorValue(host, value, language) { const editor = host.querySelector("[data-tool-editor]")?._editor; if (editor) { editor.setValue(value); if (language) monaco.editor.setModelLanguage(editor.getModel(), language); } else { const input = getInput(host, "code"); if (input) input.value = value; } }
@@ -1278,12 +1354,33 @@
       if (!codeStateMatches(host, state)) { const latest = captureCodeState(host); setCodeDocument(host, { id: uid("code"), title: latest.title, language: latest.language, content: latest.content }, false); }
       else setCodeDocument(host, rows[0] || { id: uid("code"), title: "main.js", language: "javascript", content: "" }, Boolean(rows[0])); await renderCodeDocuments(host); if (buttonNode) { buttonNode.textContent = "Xóa tài liệu"; delete buttonNode.dataset.confirmCodeDelete; } return notice(host, "Đã xóa tài liệu riêng; snapshot nằm trong Version History. Phần nhập thêm trong lúc xóa được giữ thành bản nháp mới; bản nháp cũ không được tái tạo ID đã xóa.");
     }
-    if (action === "diff-code") { const saved = await storage.get("records", id, owner); if (!live(host, epoch)) return; if (!saved) throw new Error("Lưu tài liệu ít nhất một lần trước khi so sánh."); clearCodeDiff(host); const panel = host.querySelector("[data-tool-code-diff]"); if (!panel) return; panel.hidden = false; panel.innerHTML = `<header><strong>Bản lưu → nội dung hiện tại</strong>${button("close-code-diff", "Đóng so sánh")}</header><div data-tool-diff-surface></div>`; const surface = panel.querySelector("[data-tool-diff-surface]"); if (editor) { host._diffModels = [monaco.editor.createModel(saved.content, language), monaco.editor.createModel(code, language)]; host._diffEditor = monaco.editor.createDiffEditor(surface, { theme: "vs-dark", readOnly: true, originalEditable: false, automaticLayout: true, renderSideBySide: false, occurrencesHighlight: "off", minimap: { enabled: false }, ariaLabel: "So sánh với bản đã lưu" }); host._diffEditor.setModel({ original: host._diffModels[0], modified: host._diffModels[1] }); } else { const pre = document.createElement("pre"); pre.textContent = compareLines(saved.content, code).text; surface.appendChild(pre); } return; }
+    if (action === "diff-code") { const saved = await storage.get("records", id, owner); if (!live(host, epoch)) return; if (!saved) throw new Error("Lưu tài liệu ít nhất một lần trước khi so sánh."); clearCodeDiff(host); const panel = host.querySelector("[data-tool-code-diff]"); if (!panel) return; panel.hidden = false; panel.innerHTML = `<header><strong>Bản lưu → nội dung hiện tại</strong>${button("close-code-diff", "Đóng so sánh")}</header><div data-tool-diff-surface></div>`; const surface = panel.querySelector("[data-tool-diff-surface]"); if (editor) { host._diffModels = [monaco.editor.createModel(saved.content, language), monaco.editor.createModel(code, language)]; host._diffEditor = monaco.editor.createDiffEditor(surface, { theme: codeTheme(host), readOnly: true, originalEditable: false, automaticLayout: true, renderSideBySide: false, occurrencesHighlight: "off", minimap: { enabled: false }, ariaLabel: "So sánh với bản đã lưu" }); host._diffEditor.setModel({ original: host._diffModels[0], modified: host._diffModels[1] }); } else { const pre = document.createElement("pre"); pre.textContent = compareLines(saved.content, code).text; surface.appendChild(pre); } return; }
     if (action === "format-code") {
-      if (editor) { const formatter = editor.getAction("editor.action.formatDocument"); if (["markdown", "plaintext"].includes(language)) throw new Error("Markdown/TXT chưa có formatter; không báo format thành công giả."); if (!formatter?.isSupported?.()) throw new Error("Formatter ngôn ngữ đang tải hoặc không hỗ trợ. Hãy thử lại sau."); await formatter.run(); }
-      else if (language === "json") { try { code = JSON.stringify(JSON.parse(code), null, 2); getInput(host, "code").value = code; } catch { throw new Error("JSON không hợp lệ."); } }
-      else { code = code.split("\n").map(line => line.replace(/\s+$/g, "")).join("\n"); getInput(host, "code").value = code; }
-      if (!live(host, epoch)) return; scheduleDraft(host, active.manifest); notice(host, editor ? "Đã chạy formatter Monaco; không thực thi mã nguồn." : language === "json" ? "Đã kiểm tra và định dạng JSON." : "Editor văn bản: chỉ bỏ khoảng trắng cuối dòng; chưa có formatter cho ngôn ngữ này.");
+      if (language === "json") {
+        const { processJson } = await import("./dinh-dang-json/app.mjs?v=1").catch(() => { throw new Error("Không tải được định dạng JSON. Văn bản đang soạn vẫn còn. Hãy thử lại khi có kết nối."); });
+        if (!live(host, epoch)) return;
+        if (!codeStateMatches(host, state)) throw new Error("Văn bản đã thay đổi trong lúc chuẩn bị. Hãy bấm Format để định dạng bản mới.");
+        const result = processJson(code);
+        if (!result.ok) throw new Error(result.message);
+        const formatted = validateCodeText(result.output);
+        if (formatted !== code) {
+          if (editor?.executeEdits) {
+            editor.pushUndoStop();
+            editor.executeEdits("hh-json-format", [{ range: editor.getModel().getFullModelRange(), text: formatted }]);
+            editor.pushUndoStop();
+          } else setEditorValue(host, formatted);
+        }
+      } else if (editor) {
+        const formatter = editor.getAction("editor.action.formatDocument");
+        if (["markdown", "plaintext"].includes(language)) throw new Error("Markdown và TXT hỗ trợ soạn, lưu và xuất văn bản.");
+        if (!formatter?.isSupported?.()) throw new Error("Formatter ngôn ngữ đang tải hoặc không hỗ trợ. Hãy thử lại sau.");
+        await formatter.run();
+      } else {
+        setEditorValue(host, code.split("\n").map(line => line.trimEnd()).join("\n"));
+      }
+      if (!live(host, epoch)) return;
+      scheduleDraft(host, active.manifest);
+      notice(host, language === "json" ? "Đã kiểm tra và định dạng JSON. Số và khóa giữ đúng như bản nhập." : editor ? "Đã định dạng bằng Monaco." : "Đã bỏ khoảng trắng cuối dòng trong trình soạn thảo văn bản.");
     }
     if (["save-code", "rename-code"].includes(action)) {
       const deleted = await storage.get("records", `code-deleted-${id}`, owner); if (!live(host, epoch)) return; if (deleted) throw new Error("Tài liệu đã xóa; không ghi lại ID cũ. Dùng Nhân bản thành mới hoặc Xuất file để giữ nội dung.");
@@ -1292,7 +1389,7 @@
       const rows = await readCodeDocuments(host, owner, epoch); if (rows.some(row => row.id !== id && String(row.title || "").normalize("NFC").toLocaleLowerCase() === title.toLocaleLowerCase())) throw new Error("Tên file trùng tài liệu khác; đổi tên hoặc dùng Nhân bản thành mới. Không ghi đè."); if (!existing && rows.length >= 200) throw new Error("Đã đạt 200 tài liệu.");
       if (action === "rename-code" && !existing) throw new Error("Lưu tài liệu mới trước khi đổi tên/ngôn ngữ riêng.");
       const row = { id, type: "code", title, language, content: action === "rename-code" ? existing.content : code, updatedAt: new Date().toISOString() };
-      await mutateCodeRecords(host, owner, epoch, (records, put) => {
+      await mutateWorkspaceRecords(host, owner, epoch, (records, put) => {
         const current = records.find(item => item.id === id), deleted = new Set(records.filter(item => item.type === "code-deleted").map(item => item.sourceDocument)), documents = records.filter(item => item.type === "code" && !deleted.has(item.id));
         if (deleted.has(id) || current?.updatedAt !== existing?.updatedAt || existing && current?.type !== "code") throw new Error("Revision đã đổi hoặc tài liệu đã xóa. Nội dung được giữ; xuất/nhân bản thành mới.");
         if (documents.some(item => item.id !== id && String(item.title).normalize("NFC").toLocaleLowerCase() === title.toLocaleLowerCase()) || !current && documents.length >= 200) throw new Error("Tên trùng hoặc đã đạt 200 tài liệu; chưa lưu.");
@@ -1304,68 +1401,238 @@
     if (action === "version-code") await storage.put("records", { id: uid("version"), type: "version", label: `Code · ${title} · ${language}`, content: code, sourceDocument: id, createdAt: new Date().toISOString() }, owner);
   }
 
+  const ocrCropFields = ["crop-x", "crop-y", "crop-w", "crop-h"];
+
+  function updateOcrControls(host) {
+    const imageReady = Boolean(active.ocrImage && !active.ocrImageLoad);
+    const busy = Boolean(active.ocrRun);
+    const hasText = Boolean(getValue(host, "ocr-result").trim());
+    const setDisabled = (action, disabled) => {
+      const node = host.querySelector(`[data-tool-action="${action}"]`);
+      if (node) node.disabled = disabled;
+    };
+    setDisabled("recognize-ocr", !imageReady || busy || !featureSupport(active.manifest).ok);
+    setDisabled("apply-crop", !imageReady || busy);
+    setDisabled("reset-ocr-crop", !imageReady || busy);
+    setDisabled("cancel-ocr", !busy);
+    setDisabled("copy-output", !hasText || busy);
+    setDisabled("export-ocr", !hasText || busy);
+    for (const name of ocrCropFields) getInput(host, name).disabled = !imageReady || busy;
+    getInput(host, "ocr-language").disabled = busy || !(globalThis.Tesseract?.createWorker || globalThis.Worker && globalThis.WebAssembly);
+  }
+
+  function resetOcrCrop(host) {
+    const image = active.ocrImage;
+    if (!image) throw new Error("Chọn ảnh trước khi chỉnh vùng nhận dạng.");
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const limits = [width - 1, height - 1, width, height];
+    const defaults = [0, 0, width, height];
+    ocrCropFields.forEach((name, index) => {
+      const field = getInput(host, name);
+      field.value = defaults[index];
+      field.max = limits[index];
+      field.removeAttribute?.("aria-invalid");
+    });
+  }
+
   async function loadOcrImage(host, file) {
     const epoch = active.epoch;
-    if (!file.type.startsWith("image/")) throw new Error("OCR hiện nhận tệp ảnh. Hãy chuyển trang PDF thành ảnh trước khi tải lên.");
+    if (!(file.type || "").startsWith("image/") && (file.type || !/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name || ""))) throw new Error("Hãy chọn tệp ảnh. Với PDF, lưu trang cần đọc thành ảnh.");
     if (file.size > 20 * 1024 * 1024) throw new Error("Ảnh vượt giới hạn 20 MB.");
-    const image = new Image(), url = URL.createObjectURL(file); active.urls.add(url);
-    try { await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error("Không đọc được ảnh.")); image.src = url; }); } finally { URL.revokeObjectURL(url); active.urls.delete(url); }
-    if (!live(host, epoch)) return;
-    active.ocrImage = image; active.ocrFile = file; host.querySelector("[data-tool-ocr-empty]").hidden = true; getInput(host, "crop-w").value = image.naturalWidth; getInput(host, "crop-h").value = image.naturalHeight; drawOcr(host, false);
+    stopOcr();
+    const image = new Image(), url = URL.createObjectURL(file), token = {};
+    active.urls.add(url);
+    active.ocrImageLoad = token;
+    updateOcrControls(host);
+    setState(host, "running", "Đang mở ảnh");
+    try {
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("Không đọc được ảnh. Hãy thử ảnh PNG hoặc JPEG."));
+        image.src = url;
+      });
+      if (!live(host, epoch) || active.ocrImageLoad !== token) return;
+      active.ocrImage = image;
+      active.ocrFile = file;
+      resetOcrCrop(host);
+      drawOcr(host);
+      const confidence = host.querySelector("[data-tool-confidence]");
+      confidence.textContent = getValue(host, "ocr-result").trim() ? "Văn bản trước hoặc nhập tay" : "Chưa nhận dạng";
+      setState(host, "idle", "Ảnh sẵn sàng");
+      notice(host, "Ảnh đã sẵn sàng. Dùng toàn bộ ảnh hoặc chỉnh vùng rồi chọn Nhận dạng.");
+    } catch (error) {
+      if (!live(host, epoch) || active.ocrImageLoad !== token) return;
+      setState(host, "error", "Có lỗi");
+      notice(host, error.message, "error");
+    } finally {
+      URL.revokeObjectURL(url);
+      active.urls.delete(url);
+      if (live(host, epoch) && active.ocrImageLoad === token) {
+        active.ocrImageLoad = null;
+        updateOcrControls(host);
+      }
+    }
   }
-  function drawOcr(host, crop) {
-    const image = active.ocrImage; if (!image) throw new Error("Chọn ảnh trước khi crop."); const canvas = host.querySelector("[data-tool-ocr-canvas]"), context = canvas.getContext("2d");
-    const sx = clamp(getValue(host, "crop-x"), 0, image.naturalWidth - 1), sy = clamp(getValue(host, "crop-y"), 0, image.naturalHeight - 1), sw = clamp(getValue(host, "crop-w") || image.naturalWidth, 1, image.naturalWidth - sx), sh = clamp(getValue(host, "crop-h") || image.naturalHeight, 1, image.naturalHeight - sy), scale = Math.min(1, 1200 / Math.max(sw, sh)); canvas.width = Math.max(1, Math.round(sw * scale)); canvas.height = Math.max(1, Math.round(sh * scale)); context.clearRect(0, 0, canvas.width, canvas.height); context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height); if (crop) notice(host, `Đã crop vùng ${Math.round(sw)}×${Math.round(sh)} px.`);
+
+  function drawOcr(host) {
+    const image = active.ocrImage;
+    if (!image) throw new Error("Chọn ảnh trước khi chỉnh vùng nhận dạng.");
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const cells = ocrCropFields.map(name => getInput(host, name));
+    cells.forEach(cell => cell.removeAttribute?.("aria-invalid"));
+    const rectangles = [
+      [0, width - 1, "Trái (X)"], [0, height - 1, "Trên (Y)"],
+      [1, width, "Rộng"], [1, height, "Cao"]
+    ];
+    const [sx, sy, sw, sh] = cells.map((cell, index) => {
+      const [min, max, label] = rectangles[index];
+      const value = Number(cell.value);
+      if (String(cell.value).trim() && Number.isInteger(value) && value >= min && value <= max) return value;
+      cell.setAttribute?.("aria-invalid", "true");
+      cell.focus?.();
+      throw new Error(`${label} cần là số nguyên từ ${min} đến ${max} px.`);
+    });
+    if (sx + sw > width || sy + sh > height) {
+      const cell = sx + sw > width ? cells[2] : cells[3];
+      cell.setAttribute?.("aria-invalid", "true");
+      cell.focus?.();
+      throw new Error("Vùng nhận dạng vượt mép ảnh. Giảm chiều rộng hoặc chiều cao.");
+    }
+    const canvas = host.querySelector("[data-tool-ocr-canvas]"), context = canvas.getContext("2d");
+    if (!context) throw new Error("Trình duyệt không thể mở vùng xem ảnh.");
+    const scale = Math.min(1, 1600 / Math.max(sw, sh));
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    canvas.hidden = false;
+    host.querySelector("[data-tool-ocr-empty]").hidden = true;
+    host.querySelector("[data-tool-ocr-preview]").textContent = `${active.ocrFile.name} · Vùng đang xem ${sw} × ${sh} px`;
+    return canvas;
   }
+
   let ocrLoader = null;
   function loadLocalOcr() {
     if (globalThis.Tesseract?.createWorker) return Promise.resolve(globalThis.Tesseract);
     if (!globalThis.Worker || !globalThis.WebAssembly) return Promise.reject(new Error("Thiết bị chưa hỗ trợ Web Worker/WASM cho OCR cục bộ."));
     if (ocrLoader) return ocrLoader;
     ocrLoader = new Promise((resolve, reject) => {
-      const script = document.createElement("script"); script.src = new URL("/vendor/tesseract.min.js?v=6.0.1", location.href).href; script.async = true;
-      script.onload = () => globalThis.Tesseract?.createWorker ? resolve(globalThis.Tesseract) : reject(new Error("Engine OCR đã tải nhưng chưa sẵn sàng."));
-      script.onerror = () => { script.remove(); reject(new Error("Không tải được engine OCR cục bộ. Kiểm tra mạng/cache rồi thử lại.")); };
-      document.head.append(script);
+      const url = new URL("/vendor/tesseract.min.js?v=6.0.1", location.href).href;
+      let script;
+      const fail = (message) => {
+        clearTimeout(timer);
+        script?.remove();
+        reject(new Error(message));
+      };
+      const requestError = () => fail("Không tải được engine OCR cục bộ. Kiểm tra kết nối rồi thử lại.");
+      const ready = (runtime) => {
+        clearTimeout(timer);
+        if (runtime?.createWorker) resolve(runtime);
+        else fail("Engine OCR đã tải nhưng chưa sẵn sàng.");
+      };
+      const timer = setTimeout(() => fail("Tải OCR mất quá nhiều thời gian. Kiểm tra kết nối rồi thử lại."), 15000);
+      // Tesseract's UMD bundle exports through AMD instead of window after Monaco has loaded.
+      if (globalThis.define?.amd && typeof globalThis.require === "function") {
+        globalThis.require([url], ready, requestError);
+      } else {
+        script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+        script.onload = () => ready(globalThis.Tesseract);
+        script.onerror = requestError;
+        document.head.append(script);
+      }
     }).catch(error => { ocrLoader = null; throw error; });
     return ocrLoader;
   }
+
+  function releaseOcrWorker(run) {
+    const worker = run.worker;
+    run.worker = null;
+    if (worker) Promise.resolve().then(() => worker.terminate()).catch(() => {});
+  }
+
+  function stopOcr() {
+    const run = active.ocrRun;
+    if (!run) return;
+    active.ocrRun = null;
+    run.controller.abort();
+    releaseOcrWorker(run);
+  }
+
   async function recognizeOcr(host) {
-    if (!active.ocrImage) throw new Error("Chọn ảnh trước khi nhận dạng.");
-    if (active.ocrRun) throw new Error("OCR đang chạy. Chờ kết quả hoặc Hủy nhận dạng.");
-    const epoch = active.epoch, run = { canceled: false }, canvas = host.querySelector("[data-tool-ocr-canvas]"), owner = scopeFor(host);
-    const current = () => live(host, epoch) && !run.canceled;
-    active.ocrRun = run; setState(host, "running", "Đang nhận dạng OCR");
-    let text = "", confidence = null, engine = "", worker = null;
+    if (active.ocrRun) return;
+    if (active.ocrImageLoad) throw new Error("Hãy chờ ảnh mở xong.");
+    if (!featureSupport(active.manifest).ok) throw new Error("Thiết bị chưa hỗ trợ nhận dạng OCR.");
+    const canvas = drawOcr(host);
+    const epoch = active.epoch, owner = scopeFor(host), controller = new AbortController();
+    const run = { controller, worker: null }, field = getInput(host, "ocr-result"), originalText = field.value;
+    const current = () => live(host, epoch) && active.ocrRun === run && !controller.signal.aborted;
+    const aborted = new Promise((resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(new DOMException("Đã dừng OCR.", "AbortError")), { once: true });
+    });
+    const timeout = setTimeout(() => {
+      if (!current()) return;
+      stopOcr();
+      updateOcrControls(host);
+      setState(host, "error", "OCR hết thời gian");
+      notice(host, "OCR chưa hoàn thành. Thử vùng nhận dạng nhỏ hơn hoặc kiểm tra kết nối tải dữ liệu ngôn ngữ.", "error");
+    }, 90000);
+    active.ocrRun = run;
+    updateOcrControls(host);
+    setState(host, "running", "Đang nhận dạng OCR");
+    let text = "", confidence = null, engine = "";
     try {
-      if (globalThis.TextDetector) {
-        const detector = new TextDetector(), blocks = await detector.detect(canvas); if (!current()) return;
-        text = blocks.map(item => item.rawValue).join("\n"); const measured = blocks.map(item => item.confidence).filter(value => typeof value === "number" && Number.isFinite(value)); confidence = measured.length === blocks.length && measured.length ? Math.round(measured.reduce((sum, value) => sum + value, 0) / measured.length * 100) : null; engine = "TextDetector cục bộ";
+      if (globalThis.TextDetector && !(globalThis.Tesseract?.createWorker || globalThis.Worker && globalThis.WebAssembly)) {
+        const detector = new globalThis.TextDetector();
+        const blocks = await Promise.race([detector.detect(canvas), aborted]);
+        text = blocks.map(item => item.rawValue).join("\n");
+        const measured = blocks.map(item => item.confidence).filter(value => typeof value === "number" && Number.isFinite(value));
+        confidence = measured.length && measured.length === blocks.length ? Math.round(measured.reduce((sum, value) => sum + value, 0) / measured.length * 100) : null;
+        engine = "TextDetector cục bộ";
       } else {
-        const tesseract = await loadLocalOcr(); if (!current()) return;
+        const tesseract = await Promise.race([loadLocalOcr(), aborted]);
         const languages = ({ vi: "vie", en: "eng", "vi+en": "vie+eng" })[getValue(host, "ocr-language")] || "vie+eng";
-        worker = await tesseract.createWorker(languages, 1, {
+        const workerReady = tesseract.createWorker(languages, 1, {
           workerPath: new URL("/vendor/tesseract-worker.min.js?v=6.0.1", location.href).href,
           corePath: new URL("/vendor/tesseract-core-simd-lstm.wasm.js?v=6.0.0", location.href).href,
           langPath: new URL("/vendor/tessdata/", location.href).href.replace(/\/$/, ""),
-          logger: progress => { if (!current()) return; const labels = { "loading tesseract core": "Đang tải engine WASM", "loading language traineddata": "Đang tải dữ liệu ngôn ngữ", "initializing api": "Đang khởi tạo OCR", "recognizing text": "Đang nhận dạng chữ" }; const label = labels[progress.status] || "Đang chuẩn bị OCR"; notice(host, `${label}${Number.isFinite(progress.progress) ? ` · ${Math.round(clamp(progress.progress, 0, 1) * 100)}% của bước hiện tại` : ""}. Ảnh không rời thiết bị.`); }
+          logger: progress => {
+            if (!current()) return;
+            const labels = { "loading tesseract core": "Đang tải engine WASM", "loading language traineddata": "Đang tải dữ liệu ngôn ngữ", "initializing api": "Đang khởi tạo OCR", "recognizing text": "Đang nhận dạng chữ" };
+            const label = labels[progress.status] || "Đang chuẩn bị OCR";
+            notice(host, `${label}${Number.isFinite(progress.progress) ? ` · ${Math.round(clamp(progress.progress, 0, 1) * 100)}%` : ""}.`);
+          }
+        }).then(worker => {
+          run.worker = worker;
+          if (!current()) releaseOcrWorker(run);
+          return worker;
         });
-        if (!current()) return; active.ocrWorker = worker;
-        const result = await worker.recognize(canvas); if (!current()) return;
-        text = String(result.data?.text || ""); confidence = Number.isFinite(result.data?.confidence) ? Math.round(result.data.confidence) : null; engine = `Tesseract cục bộ · ${languages}`;
+        const worker = await Promise.race([workerReady, aborted]);
+        const result = await Promise.race([worker.recognize(canvas), aborted]);
+        text = String(result.data?.text || "");
+        confidence = Number.isFinite(result.data?.confidence) ? Math.round(result.data.confidence) : null;
+        engine = `Tesseract · ${languages}`;
       }
-      if (!current()) return;
-      if (!text.trim()) throw new Error("OCR không tìm thấy văn bản trong vùng đã chọn.");
-      getInput(host, "ocr-result").value = text; host.querySelector("[data-tool-confidence]").textContent = `Độ tin cậy: ${confidence == null ? "engine không cung cấp" : `${confidence}%`} · ${engine}`;
-      setState(host, "done", "OCR hoàn tất"); notice(host, "Đã nhận dạng cục bộ. Kiểm tra và sửa lỗi chữ trước khi xuất.");
+      if (!current()) throw new DOMException("Đã dừng OCR.", "AbortError");
+      if (!text.trim()) throw new Error("Không tìm thấy chữ. Thử chọn vùng khác hoặc dùng ảnh rõ hơn.");
+      if (field.value !== originalText) throw new Error("Văn bản đã được sửa trong lúc nhận dạng. Hãy sao chép hoặc xuất phần đang sửa rồi thử lại nếu cần.");
+      field.value = text;
+      host.querySelector("[data-tool-confidence]").textContent = `${engine}${confidence === null ? "" : ` · Độ tin cậy ${confidence}%`}`;
+      setState(host, "done", "OCR hoàn tất");
+      notice(host, "Đã nhận dạng. Bạn có thể chỉnh, sao chép hoặc tải văn bản.");
       await storage.put("history", { id: uid("event"), tool: "ocr", action: "recognize", summary: `${text.length} ký tự`, detail: { confidence, engine }, createdAt: new Date().toISOString() }, owner);
-    } catch (error) { if (!current()) return; throw error;
     } finally {
-      if (worker) await worker.terminate().catch(() => {});
-      if (active.ocrWorker === worker) active.ocrWorker = null;
-      if (active.ocrRun === run) active.ocrRun = null;
+      clearTimeout(timeout);
+      releaseOcrWorker(run);
+      if (current()) {
+        active.ocrRun = null;
+        updateOcrControls(host);
+      }
     }
   }
+
   function blobToBase64(blob) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.onerror = reject; reader.readAsDataURL(blob); }); }
   function base64ToBlob(value, type) { const binary = atob(String(value).replace(/^data:[^,]+,/, "")), bytes = new Uint8Array(binary.length); for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index); return new Blob([bytes], { type }); }
 
@@ -1376,10 +1643,11 @@
     event.preventDefault();
     try {
       const action = actionNode.dataset.toolAction;
+      if (actionNode.disabled) return true;
       setState(work, "running", "Đang xử lý");
       await runAction(action, actionNode, work, manifest);
       if (!live(work, epoch)) return true;
-      const keepsRunning = ["start-recognition", "start-media-record", "speak"].includes(action);
+      const keepsRunning = ["start-recognition", "start-media-record", "speak"].includes(action) || manifest.id === "ocr" && Boolean(active.ocrRun || active.ocrImageLoad);
       if (!keepsRunning && work.querySelector('[data-tool-state="running"]')) setState(work, "done", "Hoàn thành");
       await saveDraft(work, manifest);
     }
@@ -1411,8 +1679,35 @@
     if (event.target.matches("[data-tool-file]")) {
       const files = [...event.target.files]; if (files.length > 20 || files.some(file => file.size > 20 * 1024 * 1024)) throw new Error("Mỗi lần tối đa 20 tệp, mỗi tệp 20 MB."); const folderId = getValue(work, "file-folder"); for (const file of files) { if (!live(work)) return true; await storage.put("files", { id: uid("file"), name: file.name, type: file.type || "application/octet-stream", size: file.size, folderId, blob: file, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, owner); } if (live(work)) { await renderFiles(work); await record(manifest.id, "upload", `${files.length} tệp`); } return true;
     }
-    if (event.target.matches("[data-tool-prompt-file]")) { const file = event.target.files?.[0]; if (!file) return true; if (file.size > 2000000) throw new Error("JSON vượt 2 MB."); let parsed; try { parsed = JSON.parse(await file.text()); } catch { throw new Error("Tệp JSON không hợp lệ."); } const rows = validatePromptImport(parsed); if (!live(work, epoch)) return true; let count = 0; try { for (const row of rows) { if (!live(work, epoch)) return true; await storage.put("records", { id: uid("prompt"), type: "prompt", ...row, updatedAt: new Date().toISOString() }, owner); count += 1; } } catch (error) { throw new Error(`Đã nhập ${count}/${rows.length} prompt trước khi lỗi lưu: ${error.message}`); } if (live(work, epoch)) { await renderCollection(work, "prompts"); notice(work, `Đã nhập ${count} prompt mới; không ghi đè prompt có sẵn.`); } event.target.value = ""; return true; }
-    if (event.target.matches("[data-tool-ocr-file]")) { const file = event.target.files?.[0]; if (file) await loadOcrImage(work, file).catch(error => notice(work, error.message, "error")); return true; }
+    if (event.target.matches("[data-tool-prompt-file]")) {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return true;
+      if (file.size > 2000000) throw new Error("JSON vượt 2 MB.");
+      let parsed;
+      try { parsed = JSON.parse(await file.text()); } catch { throw new Error("Tệp JSON không hợp lệ."); }
+      if (!live(work, epoch)) return true;
+      const rows = validatePromptImport(parsed);
+      try {
+        await mutateWorkspaceRecords(work, owner, epoch, (_, put) => {
+          const updatedAt = new Date().toISOString();
+          for (const row of rows) put({ id: uid("prompt"), type: "prompt", ...row, updatedAt });
+        });
+      } catch (error) {
+        if (error.name === "AbortError") return true;
+        throw error;
+      }
+      if (!live(work, epoch)) return true;
+      await renderCollection(work, "prompts");
+      if (live(work, epoch)) notice(work, `Đã nhập ${rows.length} prompt mới.`);
+      return true;
+    }
+    if (event.target.matches("[data-tool-ocr-file]")) {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (file) await loadOcrImage(work, file);
+      return true;
+    }
     if (event.target.matches("[data-tool-media-file]")) { const file = event.target.files?.[0]; if (file) { active.mediaFile = file; active.transcriptSegments = []; setOutput(work, `Đã chọn ${file.name}\n${file.type || "unknown"} · ${(file.size / 1024 / 1024).toFixed(2)} MB`); } return true; }
     if (event.target.matches("[data-tool-ai-file]")) {
       const file = event.target.files?.[0]; if (!file) return true; if (file.size > 500_000) { notice(work, "Tệp văn bản vượt quá 500 KB.", "error"); return true; }
@@ -1441,6 +1736,12 @@
     }
     if (event.target.matches("[data-widget-content]")) { const content = event.target.value.slice(0, 200000); updateWidget(work, event.target.closest("article[data-widget-prefix]"), row => { row.content = content; }, false).catch(error => notice(work, error.message, "error")); return true; }
     if (event.target.matches("[data-tool-input]")) scheduleDraft(work, manifest);
+    if (manifest.id === "ocr" && event.target.matches('[data-tool-input="ocr-result"]')) {
+      const label = work.querySelector("[data-tool-confidence]");
+      if (label) label.textContent = event.target.value.trim() ? "Văn bản đã chỉnh" : "Chưa có văn bản";
+      updateOcrControls(work);
+      return true;
+    }
     if (manifest.id === "version-history" && event.target.matches('[data-tool-input="document"]')) { work._versionEditRevision = (work._versionEditRevision || 0) + 1; return true; }
     if (manifest.id === "version-history" && event.target.matches('[data-tool-input="version-filter"]')) { work._versionPage = 0; if (work._versionFilterTimer) { clearTimeout(work._versionFilterTimer); active.timers.delete(work._versionFilterTimer); } const epoch = active.epoch, timer = setTimeout(() => { active.timers.delete(timer); work._versionFilterTimer = null; if (live(work, epoch)) renderCollection(work, "versions").catch(error => notice(work, error.message, "error")); }, 160); work._versionFilterTimer = timer; active.timers.add(timer); return true; }
     if (manifest.id === "file-explorer" && event.target.matches('[data-tool-input="file-content"],[data-tool-input="rename"]')) { fileEditState(work); return true; }

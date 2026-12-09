@@ -384,7 +384,8 @@ test("selective offline preparation caches only public allowlisted assets with c
   context.caches = { open: async name => { assert.equal(name, "hh-alltools-offline-v2"); return { put: async (url, response) => { saved.push(url); assert.equal(response.status, 200); } }; } };
   context.fetch = async (url, options) => { fetched.push(url); assert.equal(options.credentials, "omit"); return new Response("/* public code */", { headers: { "Content-Type": url.includes(".css") ? "text/css" : "application/javascript" } }); };
   api.state.root = root(suites); await api.prepareOffline();
-  assert.deepEqual(saved, ["http://localhost/tool-workspace-pro.js?v=3", "http://localhost/tool-workspace-pro.css?v=3"]); assert.equal(fetched.length, 2);
+  assert.deepEqual(saved, ["http://localhost/tool-workspace-pro.js?v=3", "http://localhost/tool-workspace-pro.css?v=3", "http://localhost/dinh-dang-json/app.mjs?v=1"]);
+  assert.deepEqual(fetched, saved);
   assert.throws(() => api.offlineAssetUrl("api/auth/providers"), /public All Tools/);
 });
 

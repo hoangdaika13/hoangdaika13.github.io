@@ -101,7 +101,7 @@
     if (document.querySelector('link[data-platform-tools-style]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = new URL("/platform-tools.css?v=5", location.href).href;
+    link.href = new URL("/platform-tools.css?v=6", location.href).href;
     link.dataset.platformToolsStyle = "true";
     document.head.append(link);
   }
@@ -221,7 +221,7 @@
   const searchMarkup = () => `<div class="pt-layout pt-layout--search"><section class="pt-card">
     ${field("Tìm trang và công cụ", '<div class="pt-searchbox"><input name="query" autocomplete="off" placeholder="Nhập tên trang, công cụ hoặc hành động..."><kbd>Enter</kbd></div>')}
     <div class="pt-filter-row">${select("kind", [["all", "Tất cả"], ["route", "Trang & module"], ["heading", "Nội dung"], ["history", "Lịch sử"]])}${select("limit", [["20", "20 kết quả"], ["50", "50 kết quả"], ["100", "100 kết quả"]])}${button("search", "Tìm kiếm", true)}</div>
-    <p class="pt-help">Chỉ lập chỉ mục nhãn điều hướng và tiêu đề công khai trong trang; không đọc nội dung biểu mẫu.</p>
+    <p class="pt-help">Tìm bằng tiếng Việt có dấu hoặc không dấu. Kết quả gồm công cụ, tiêu đề công khai và lịch sử thao tác của tài khoản này.</p>
   </section><section class="pt-card"><header><strong>Kết quả</strong><span data-pt-result-count>0 mục</span></header><div class="pt-results" data-pt-results><div class="pt-empty">Nhập từ khóa để tìm.</div></div></section></div>`;
 
   const commandMarkup = () => `<div class="pt-layout"><section class="pt-card">
@@ -274,16 +274,29 @@
     ${field("Cỡ chữ", `<input type="range" name="fontScale" min="85" max="125" value="${esc(settings.fontScale || 100)}"><output data-pt-font-value>${esc(settings.fontScale || 100)}%</output>`)}${field("Độ tương phản", select("contrast", [["normal", "Tiêu chuẩn"], ["high", "Tương phản cao"]], settings.contrast || "normal"))}
   </div><div class="pt-theme-preview"><span></span><h4>All Tools Studio</h4><p>Xem trước bảng màu và khả năng đọc trước khi áp dụng.</p><span class="pt-preview-action">Mẫu nút hành động</span></div><p class="pt-help" data-pt-preset-state role="status">Màu tùy chỉnh.</p><div class="pt-actions">${button("theme-preview", "Xem trước")}${button("theme-apply", "Áp dụng cho All Tools", true)}${button("theme-undo", "Hoàn tác", false, "disabled")}</div></section>${presetCards(settings)}</div>`;
 
+  function notificationPermission() {
+    if (!window.isSecureContext || typeof window.Notification?.requestPermission !== "function") return "unavailable";
+    return window.Notification.permission || "default";
+  }
+
+  const notificationLabels = {
+    default: "Chưa cấp quyền. Bạn vẫn có thể lưu thông báo trong All Tool.",
+    denied: "Thông báo hệ thống đang bị chặn. Hãy đổi quyền của trang trong cài đặt trình duyệt.",
+    granted: "Đã cấp quyền thông báo hệ thống.",
+    unavailable: "Trình duyệt không hỗ trợ Notification API trong ngữ cảnh hiện tại. Bạn vẫn có thể lưu thông báo trong All Tool."
+  };
+
   const notificationsMarkup = async () => {
     const rows = (await dbAll("notifications")).sort((a, b) => b.createdAt - a.createdAt);
-    return `<div class="pt-layout"><section class="pt-card"><div class="pt-grid-2">${field("Tiêu đề", '<input name="title" maxlength="80" value="HH Platform">')}${field("Mức ưu tiên", select("priority", [["normal", "Bình thường"], ["high", "Cao"], ["silent", "Im lặng"]]))}</div>${field("Nội dung", '<textarea name="message" maxlength="240" placeholder="Nội dung thông báo trên thiết bị..."></textarea>')}<label class="pt-choice"><input type="checkbox" name="listenLocal" checked><span><b>Cập nhật giữa các tab cùng tài khoản</b><small>Chỉ đọc kho All Tools trên thiết bị này, không gửi ra ngoài.</small></span></label><div class="pt-actions">${button("notification-permission", "Cấp quyền trình duyệt")}${button("notification-send", "Tạo thông báo", true)}${button("notification-read", "Đánh dấu đã đọc")}${button("notification-clear", "Xóa thông báo")}</div><p class="pt-help">Thông báo cục bộ cập nhật qua sự kiện storage giữa các tab. Không có nguồn realtime máy chủ; không gửi push khi website đã đóng. Thông báo hệ thống chỉ gửi khi đã được cấp quyền.</p></section><section class="pt-card"><header><strong>Thông báo của bạn</strong><span>${rows.filter((row) => !row.read).length} chưa đọc</span></header><div class="pt-timeline" data-pt-notifications>${rows.length ? rows.map((row) => `<article class="${row.read ? "" : "is-unread"}"><div><b>${esc(row.title)}</b><p>${esc(row.message)}</p><small>${new Date(row.createdAt).toLocaleString("vi-VN")}</small></div><button type="button" data-pt-delete-notification="${esc(row.id)}" aria-label="Xóa">×</button></article>`).join("") : '<div class="pt-empty">Chưa có thông báo.</div>'}</div></section></div>`;
+    const permission = notificationPermission();
+    return `<div class="pt-layout"><section class="pt-card"><div class="pt-grid-2">${field("Tiêu đề", '<input name="title" maxlength="80" value="HH Platform">')}${field("Mức ưu tiên", select("priority", [["normal", "Bình thường"], ["high", "Cao"], ["silent", "Im lặng"]]))}</div>${field("Nội dung", '<textarea name="message" maxlength="240" placeholder="Nội dung thông báo trên thiết bị..."></textarea>')}<label class="pt-choice"><input type="checkbox" name="listenLocal" checked><span><b>Cập nhật giữa các tab cùng tài khoản</b><small>Chỉ đọc kho All Tools trên thiết bị này, không gửi ra ngoài.</small></span></label><div class="pt-actions">${button("notification-permission", "Cho phép thông báo hệ thống", false, permission === "default" ? "aria-describedby=pt-notification-permission" : "disabled")}${button("notification-send", "Tạo thông báo", true)}${button("notification-read", "Đánh dấu đã đọc")}${button("notification-clear", "Xóa thông báo")}</div><p class="pt-help" id="pt-notification-permission" data-pt-notification-permission aria-live="polite">${esc(notificationLabels[permission])}</p><p class="pt-help">Tab đang mở của cùng tài khoản có thể đọc thông báo mới trên thiết bị này. Không có nguồn realtime máy chủ.</p></section><section class="pt-card"><header><strong>Thông báo của bạn</strong><span>${rows.filter((row) => !row.read).length} chưa đọc</span></header><div class="pt-timeline" data-pt-notifications>${rows.length ? rows.map((row) => `<article class="${row.read ? "" : "is-unread"}"><div><b>${esc(row.title)}</b><p>${esc(row.message)}</p><small>${new Date(row.createdAt).toLocaleString("vi-VN")}</small></div><button type="button" data-pt-delete-notification="${esc(row.id)}" aria-label="Xóa">×</button></article>`).join("") : '<div class="pt-empty">Chưa có thông báo.</div>'}</div></section></div>`;
   };
 
   const skeletonMarkup = () => `<div class="pt-layout"><section class="pt-card"><div class="pt-grid-2">${field("Mẫu skeleton", select("pattern", [["cards", "Danh sách thẻ"], ["article", "Bài viết"], ["dashboard", "Dashboard"]]))}${field("Thời gian kiểm thử", '<input type="number" name="duration" min="500" max="10000" step="250" value="1800">', "500–10.000 ms")}</div>${field("Số phần tử", '<input type="range" name="count" min="1" max="12" value="6"><output data-pt-count>6</output>')}<div class="pt-actions">${button("skeleton-start", "Chạy kiểm thử", true)}${button("skeleton-stop", "Dừng")}${button("skeleton-code", "Xem mã HTML/CSS")}${button("skeleton-export", "Tải mẫu .html")}</div><p class="pt-help">Mã mẫu độc lập, có aria-busy, reduced motion và responsive. Thay skeleton bằng nội dung của ứng dụng khi tác vụ thực hoàn tất; không dùng timeout mô phỏng trong production.</p><pre class="pt-code" data-pt-output>Mẫu HTML/CSS chưa tạo.</pre></section><section class="pt-card"><header><strong>Preview có phạm vi</strong><span data-pt-skeleton-state>Chưa chạy</span></header><div class="pt-skeleton-stage" data-pt-skeleton-stage aria-live="polite"><div class="pt-demo-content"><h4>Nội dung thật</h4><p>Skeleton chỉ phủ khu vực thử nghiệm này và không khóa toàn website.</p></div></div></section></div>`;
 
   const progressMarkup = () => `<div class="pt-layout"><section class="pt-card"><div class="pt-grid-2">${field("Nguồn tiến trình", select("progressType", [["page", "Vị trí cuộn trang All Tools"], ["scroll", "Cuộn nội dung thử nghiệm"], ["events", "Tác vụ phát sự kiện hh:progress"], ["demo", "Sandbox mô phỏng"]]))}${field("Thời lượng mô phỏng", '<input type="number" name="duration" min="500" max="15000" step="500" value="4000">')}</div><div class="pt-actions">${button("progress-start", "Bắt đầu / tiếp tục", true)}${button("progress-pause", "Tạm dừng")}${button("progress-reset", "Đặt lại")}</div><p class="pt-help">Nguồn trang đọc scrollTop thật; nguồn sự kiện chỉ cập nhật khi ứng dụng cung cấp tiến trình thật. Mô phỏng chỉ nằm trong công cụ này, không báo trạng thái tải trang hoặc API thật.</p></section><section class="pt-card pt-progress-card"><header><strong>Tiến trình</strong><span data-pt-progress-label>0%</span></header><progress data-pt-progress max="100" value="0">0%</progress><p data-pt-progress-detail>Chưa có nguồn theo dõi.</p><div class="pt-scroll-sample" tabindex="0" aria-label="Nội dung cuộn thử nghiệm" data-pt-scroll-sample>${Array.from({ length: 12 }, (_, index) => `<article><b>Phần ${index + 1}</b><p>Cuộn vùng nội dung này để đo vị trí thực tế. Dùng phím Page Down hoặc mũi tên khi vùng được focus.</p></article>`).join("")}</div></section></div>`;
 
-  const fpsMarkup = () => `<div class="pt-layout"><section class="pt-card"><div class="pt-metrics"><article><span>FPS hiện tại</span><strong data-pt-fps>—</strong></article><article><span>Frame time</span><strong data-pt-frame>—</strong></article><article><span>P95</span><strong data-pt-p95>—</strong></article><article><span>Long tasks</span><strong data-pt-long>0</strong></article></div><canvas class="pt-chart" data-pt-fps-chart width="900" height="260" aria-label="Biểu đồ FPS 60 giây"></canvas><div class="pt-actions">${button("fps-start", "Bắt đầu đo", true)}${button("fps-pause", "Tạm dừng")}${button("fps-reset", "Đặt lại")}${button("fps-export", "Xuất JSON")}</div></section><aside class="pt-card"><strong>Khả năng đo</strong><ul class="pt-capabilities">${capability("requestAnimationFrame", true, "Đo FPS và frame time thực")}${capability("Long Tasks API", "PerformanceObserver" in window, "Ghi nhận tác vụ chặn main thread")}${capability("GPU telemetry", false, "Trình duyệt không cung cấp nhiệt độ/GPU load")}</ul></aside></div>`;
+  const fpsMarkup = () => `<div class="pt-layout"><section class="pt-card"><div class="pt-metrics"><article><span>Khung hình/giây</span><strong data-pt-fps>—</strong></article><article><span>Thời gian khung</span><strong data-pt-frame>—</strong></article><article><span>P95 thời gian khung</span><strong data-pt-p95>—</strong></article><article><span>Tác vụ trên 50 ms</span><strong data-pt-long>0</strong></article></div><canvas class="pt-chart" data-pt-fps-chart width="900" height="260" aria-label="FPS của tối đa 120 khung hình gần nhất"></canvas><div class="pt-actions">${button("fps-start", "Bắt đầu đo", true)}${button("fps-pause", "Tạm dừng")}${button("fps-reset", "Đặt lại")}${button("fps-export", "Xuất JSON")}</div></section><aside class="pt-card"><strong>Khả năng đo</strong><ul class="pt-capabilities">${capability("requestAnimationFrame", true, "Ước tính khung hình/giây từ hai lần gọi liên tiếp trong tab này")}${capability("Long Tasks API", Boolean(window.PerformanceObserver?.supportedEntryTypes?.includes("longtask")), "Đếm tác vụ dài trên luồng chính trong phiên đo này")}${capability("GPU telemetry", false, "Trình duyệt không cung cấp nhiệt độ/GPU load")}</ul></aside></div>`;
 
   const historyMarkup = async () => {
     const root = state.root, owner = state.owner, rows = historyMetadata(await allHistory(owner));
@@ -441,7 +454,7 @@
 
   const importMarkup = () => `<div class="pt-layout"><section class="pt-card"><label class="pt-dropzone"><input type="file" name="importFile" accept="application/json,.json"><span>Chọn hoặc kéo tệp JSON vào đây</span><small>Tệp được phân tích cục bộ, chưa ghi dữ liệu cho tới khi bạn xác nhận.</small></label><div class="pt-grid-2">${field("Xử lý trùng", select("strategy", [["merge", "Gộp, ưu tiên dữ liệu mới"], ["skip", "Bỏ qua mục đã có"], ["replace", "Thay thế phạm vi có trong tệp"]]))}${field("Giới hạn kích thước", '<output>5 MB · v1 tương thích / v2 đúng tài khoản</output>')}</div><p class="pt-help">Kiểm tra toàn bộ schema trước khi lưu. Nhập nhiều kho không phải transaction duy nhất: công cụ tạo bản chụp để hoàn tác nếu có lỗi và báo rõ nếu hoàn tác không đầy đủ. Tệp v2 của tài khoản khác sẽ bị từ chối.</p><div class="pt-actions">${button("import-validate", "Kiểm tra tệp", true)}${button("import-commit", "Xác nhận nhập", false, "disabled")}${button("import-cancel", "Hủy")}</div></section><section class="pt-card"><header><strong>Kiểm tra schema</strong><span data-pt-import-status>Chưa có tệp</span></header><pre class="pt-code" data-pt-output>Chưa có dữ liệu xem trước.</pre></section></div>`;
 
-  const pwaMarkup = (kind) => `<div class="pt-layout"><section class="pt-card"><div class="pt-actions">${kind === "PWA" ? `${button("pwa-inspect", "Kiểm tra PWA", true)}${button("pwa-update", "Tìm bản cập nhật")}` : kind === "Offline Mode" ? `${button("offline-inspect", "Kiểm tra offline", true)}${button("offline-retry", "Kiểm tra truy cập tệp")}` : `${button("install-run", "Cài ứng dụng", true, state.installPrompt ? "" : "disabled")}${button("install-inspect", "Kiểm tra khả năng cài")}${button("install-help", "Xem hướng dẫn")}`}</div>${kind === "Offline Mode" ? `<fieldset><legend>Tải riêng bộ công cụ để dùng offline</legend><div class="pt-check-grid">${[["platform", "Platform & danh mục"], ["workspace", "Ghi chú, Kanban & tệp"], ["utility", "Chuyển đổi & xử lý dữ liệu"]].map(([value, label]) => `<label><input type="checkbox" name="offlineSuite" value="${value}" checked><span>${label}</span></label>`).join("")}</div><p class="pt-help">Chỉ tải JS/CSS công khai của bộ đã chọn, tối đa 15 MB. Không lưu API, tài khoản, tệp người dùng hoặc nội dung AI. Khả năng offline phụ thuộc Service Worker hiện có; các tính năng cần mạng vẫn không chạy offline.</p><div class="pt-actions">${button("offline-prepare", "Tải tài nguyên đã chọn")}${button("offline-cancel", "Dừng tải")}</div><progress data-pt-offline-progress value="0" max="100" aria-label="Tiến trình lưu tài nguyên"></progress></fieldset>` : ""}<div class="pt-pwa-report" data-pt-pwa-report><div class="pt-empty">Nhấn kiểm tra để đọc trạng thái thật của trình duyệt.</div></div></section><aside class="pt-card"><strong>Khả năng trình duyệt</strong><ul class="pt-capabilities">${capability("Service Worker", "serviceWorker" in navigator, "Cache và cập nhật ứng dụng")}${capability("Cache Storage", "caches" in window, "Chỉ thêm cache riêng All Tools; không xóa cache của website")}${capability("Install Prompt", Boolean(state.installPrompt), state.installPrompt ? "Có thể hiển thị ngay" : "Phụ thuộc trình duyệt và tiêu chí PWA")}</ul></aside></div>`;
+  const pwaMarkup = (kind) => `<div class="pt-layout"><section class="pt-card"><div class="pt-actions">${kind === "PWA" ? `${button("pwa-inspect", "Kiểm tra PWA", true)}${button("pwa-update", "Tìm bản cập nhật")}` : kind === "Offline Mode" ? `${button("offline-inspect", "Kiểm tra offline", true)}${button("offline-retry", "Kiểm tra truy cập tệp")}` : `${button("install-run", "Cài ứng dụng", true, state.installPrompt ? "" : "disabled")}${button("install-inspect", "Kiểm tra khả năng cài")}${button("install-help", "Xem hướng dẫn")}`}</div>${kind === "Install App" ? `<p class="pt-help" data-pt-install-state aria-live="polite">${esc(installStatus())}</p>` : ""}${kind === "Offline Mode" ? `<fieldset><legend>Tải riêng bộ công cụ để dùng offline</legend><div class="pt-check-grid">${[["platform", "Platform & danh mục"], ["workspace", "Ghi chú, Kanban & tệp"], ["utility", "Chuyển đổi & xử lý dữ liệu"]].map(([value, label]) => `<label><input type="checkbox" name="offlineSuite" value="${value}" checked><span>${label}</span></label>`).join("")}</div><p class="pt-help">Chỉ tải JS/CSS công khai của bộ đã chọn, tối đa 15 MB. Không lưu API, tài khoản, tệp người dùng hoặc nội dung AI. Khả năng offline phụ thuộc Service Worker hiện có; các tính năng cần mạng vẫn không chạy offline.</p><div class="pt-actions">${button("offline-prepare", "Tải tài nguyên đã chọn")}${button("offline-cancel", "Dừng tải")}</div><progress data-pt-offline-progress value="0" max="100" aria-label="Tiến trình lưu tài nguyên"></progress></fieldset>` : ""}<div class="pt-pwa-report" data-pt-pwa-report><div class="pt-empty">Nhấn kiểm tra để đọc trạng thái thật của trình duyệt.</div></div></section><aside class="pt-card"><strong>Khả năng trình duyệt</strong><ul class="pt-capabilities">${capability("Service Worker", "serviceWorker" in navigator, "Cache và cập nhật ứng dụng")}${capability("Cache Storage", "caches" in window, "Chỉ thêm cache riêng All Tools; không xóa cache của website")}${capability("Install Prompt", Boolean(state.installPrompt), state.installPrompt ? "Có thể hiển thị ngay" : "Phụ thuộc trình duyệt và tiêu chí PWA")}</ul></aside></div>`;
 
   const shortcutsMarkup = async () => {
     const settings = await readSettings();
@@ -568,56 +581,69 @@
   function scanWorkspace(query = "", kind = "all", limit = 50) {
     const normalized = normalizeSearch(query);
     const map = new Map();
-    const add = (entry) => {
+    const add = (entry, catalogMatch = false) => {
       const key = `${entry.kind}:${entry.route || entry.label}`;
-      if (!map.has(key) && (!normalized || normalizeSearch(`${entry.label} ${entry.description || ""}`).includes(normalized))) map.set(key, entry);
+      if (!map.has(key) && (catalogMatch || matchesSearch(`${entry.label} ${entry.details || entry.description || ""}`, normalized))) map.set(key, entry);
     };
     if (["all", "route"].includes(kind)) {
       document.querySelectorAll("[data-app-route]").forEach((node) => add({ kind: "route", label: node.textContent.trim().replace(/\s+/g, " ") || node.dataset.appRoute, route: node.dataset.appRoute, description: "Điều hướng trong HH Platform" }));
-      toolCatalog().forEach((manifest) => add({ kind: "route", label: manifest.name, route: manifest.route || `/tools/${manifest.id}`, description: manifest.description || `${manifest.group || "Platform"} · All Tool` }));
+      const catalog = toolCatalog();
+      const matches = new Set(window.HHFeatureLab?.filterCatalog?.(catalog, {}, {}, normalized).map(tool => tool.id));
+      catalog.forEach((manifest) => {
+        const description = manifest.description || descriptions[manifest.id] || `${manifest.group || "Platform"} · All Tool`;
+        add({ kind: "route", label: manifest.name, route: manifest.route || `/tools/${manifest.id}`, description, details: `${description} ${manifest.id.replace(/-/g, " ")} ${manifest.group || ""}` }, matches.has(manifest.id));
+      });
     }
     if (["all", "heading"].includes(kind)) document.querySelectorAll("main h1,main h2,main h3,[data-module-id]").forEach((node) => {
       if (node.closest(".feature-lab") || node.closest(".pt-workspace")) return;
       add({ kind: "heading", label: node.textContent.trim().replace(/\s+/g, " "), route: node.closest("[data-app-route]")?.dataset.appRoute || location.hash, description: node.dataset.moduleId || "Nội dung đang hiển thị" });
     });
-    return [...map.values()].slice(0, Number(limit) || 50);
+    return [...map.values()].sort((a, b) => searchScore(b.label, normalized) - searchScore(a.label, normalized)).slice(0, Number(limit) || 50);
   }
 
   async function runSearch(command = false) {
     const root = state.root, owner = state.owner, version = ++state.searchVersion;
     const data = values();
     const kind = command ? "route" : data.kind || "all";
-    const rows = scanWorkspace(data.query || "", kind, command ? 150 : data.limit || 30);
+    const limit = command ? 150 : Math.max(1, Math.min(100, Number(data.limit) || 30));
+    const query = normalizeSearch(data.query);
+    const rows = scanWorkspace(query, kind, limit);
     if (command) {
-      const query = normalizeSearch(data.query || "");
       const commands = [["command-theme", "Thiết lập sáng/tối", "Xem trước và áp dụng riêng All Tools"], ["command-home", "Mở Trang chủ", "HH Platform"], ["command-tools", "Mở danh mục All Tools", "Danh mục công cụ"], ["command-notify", "Thông báo cục bộ", "Quản lý thông báo trên thiết bị"]];
-      rows.unshift(...commands.filter(([, label, description]) => !query || normalizeSearch(`${label} ${description}`).includes(query)).map(([action, label, description]) => ({ kind: "command", action, label, description })));
-      rows.sort((a, b) => searchScore(b.label, query) - searchScore(a.label, query));
+      rows.unshift(...commands.filter(([, label, description]) => matchesSearch(`${label} ${description}`, query)).map(([action, label, description]) => ({ kind: "command", action, label, description })));
     }
     if (["all", "history"].includes(kind)) {
-      const normalized = normalizeSearch(data.query || "");
       const history = (await allHistory(owner))
         .sort((a, b) => b.createdAt - a.createdAt)
-        .filter((row) => !normalized || normalizeSearch(`${row.name} ${row.action}`).includes(normalized))
-        .slice(0, Number(data.limit) || 30)
+        .filter((row) => matchesSearch(`${row.name} ${row.action}`, query))
         .map((row) => ({ kind: "history", label: row.name, route: toolCatalog().some(tool => tool.id === row.tool) ? `/tools/${row.tool}` : "", description: `${row.action} · ${new Date(row.createdAt).toLocaleString("vi-VN")}` }));
-      rows.push(...history.slice(0, Math.max(0, (Number(data.limit) || 30) - rows.length)));
+      rows.push(...history);
     }
     if (version !== state.searchVersion || root !== state.root || owner !== accountOwner()) return;
     const target = root.querySelector("[data-pt-results]");
     if (!target) return;
-    target.innerHTML = rows.length ? rows.map((row) => `<button type="button" class="pt-result" ${row.action ? `data-pt-action="${esc(row.action)}"` : `data-pt-open-route="${esc(row.route || "")}"`}><span>${row.kind === "command" ? "⌘" : row.kind === "route" ? "↗" : "⌕"}</span><div><b>${esc(row.label)}</b><small>${esc(row.description || row.route || "")}</small></div><kbd>Enter</kbd></button>`).join("") : '<div class="pt-empty">Không tìm thấy kết quả phù hợp.</div>';
+    const results = rows.sort((a, b) => searchScore(b.label, query) - searchScore(a.label, query)).slice(0, limit);
+    target.innerHTML = results.length ? results.map((row) => {
+      const content = `<span aria-hidden="true">${row.kind === "command" ? "⌘" : row.kind === "route" ? "↗" : "⌕"}</span><div><b>${esc(row.label)}</b><small>${esc(row.description || row.route || "")}</small></div>`;
+      if (!row.action && !row.route) return `<article class="pt-result pt-result--static">${content}</article>`;
+      return `<button type="button" class="pt-result" ${row.action ? `data-pt-action="${esc(row.action)}"` : `data-pt-open-route="${esc(row.route)}"`}>${content}<kbd aria-hidden="true">Enter</kbd></button>`;
+    }).join("") : '<div class="pt-empty">Không tìm thấy kết quả phù hợp.</div>';
     const count = state.root.querySelector("[data-pt-result-count]");
-    if (count) count.textContent = `${rows.length} mục`;
-    status(`Tìm thấy ${rows.length} kết quả.`, "success");
+    if (count) count.textContent = `${results.length} mục`;
+    status(results.length ? `Hiển thị ${results.length} kết quả.` : "Không có kết quả phù hợp. Thử một từ khóa khác.", results.length ? "success" : "ready");
   }
 
   function searchScore(label, query) {
     const normalized = normalizeSearch(label);
     if (!query) return 0;
-    return normalized === query ? 3 : normalized.startsWith(query) ? 2 : normalized.includes(query) ? 1 : 0;
+    return normalized === query ? 3 : normalized.startsWith(query) ? 2 : matchesSearch(normalized, query) ? 1 : 0;
   }
-  const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").trim().toLowerCase();
+  const normalizeSearch = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").trim().replace(/\s+/g, " ").toLowerCase();
+  function matchesSearch(value, query) {
+    if (!query) return true;
+    const normalized = normalizeSearch(value);
+    return query.split(" ").every(word => normalized.includes(word));
+  }
 
   function navigate(route) {
     if (!route) return;
@@ -736,15 +762,21 @@
     await dbPut("notifications", row, owner);
     publishNotificationSignal(owner);
     assertAccount(owner);
-    let systemWarning = "";
-    if (data.priority !== "silent" && "Notification" in window && Notification.permission === "granted") {
-      try { new Notification(title, { body: message, tag: row.id, silent: true }); }
-      catch { systemWarning = "Thông báo đã lưu cục bộ; trình duyệt không cho tạo thông báo hệ thống."; }
+    let result = "Đã lưu thông báo trong All Tool.", kind = "success";
+    if (data.priority !== "silent" && notificationPermission() === "granted") {
+      try {
+        new Notification(title, { body: message, tag: row.id, silent: true });
+        result = "Đã lưu thông báo và gửi yêu cầu hiển thị tới trình duyệt.";
+      } catch {
+        result = "Đã lưu trong All Tool. Trình duyệt không cho tạo thông báo hệ thống trên thiết bị này.";
+        kind = "warning";
+      }
     }
     await record("notification.send", { priority: data.priority }, "Realtime Notification", owner);
     if (root !== state.root) return;
-    await render(state.root.parentElement, state.active);
-    if (systemWarning) status(systemWarning, "warning");
+    const input = root.querySelector('[name="message"]');
+    if (input?.value === data.message) input.value = "";
+    if (await render(root.parentElement, "Realtime Notification")) status(result, kind);
   }
 
   function publishNotificationSignal(owner = activeOwner()) {
@@ -850,14 +882,18 @@
     state.fps.running = true;
     state.fps.last = performance.now();
     setupLongTasks();
+    let lastPaint = state.fps.last;
     const tick = (now) => {
       if (!state.fps.running) return;
       const frame = now - state.fps.last;
       state.fps.last = now;
-      if (frame > 0 && frame < 1000) state.fps.samples.push({ at: Date.now(), frame, fps: Math.min(240, 1000 / frame) });
-      const cutoff = Date.now() - 60000;
-      state.fps.samples = state.fps.samples.filter((sample) => sample.at >= cutoff).slice(-3600);
-      if (state.fps.samples.length % 8 === 0) paintFps();
+      if (frame > 0 && frame < 1000) state.fps.samples.push({ at: Date.now(), frame, fps: 1000 / frame });
+      if (now - lastPaint >= 250) {
+        const cutoff = Date.now() - 60000;
+        state.fps.samples = state.fps.samples.filter(sample => sample.at >= cutoff).slice(-3600);
+        paintFps();
+        lastPaint = now;
+      }
       state.fpsFrame = requestAnimationFrame(tick);
     };
     state.fpsFrame = requestAnimationFrame(tick);
@@ -877,9 +913,10 @@
     canvas.width = Math.max(320, rect.width * ratio); canvas.height = 260 * ratio;
     const ctx = canvas.getContext("2d"); if (!ctx) return; ctx.scale(ratio, ratio); const width = canvas.width / ratio, height = canvas.height / ratio;
     ctx.clearRect(0, 0, width, height); ctx.strokeStyle = "#293847"; ctx.lineWidth = 1;
-    [30, 60, 90].forEach((fps) => { const y = height - fps / 120 * height; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); });
+    const ceiling = Math.max(60, Math.ceil(Math.max(...recent.map(item => item.fps)) / 60) * 60);
+    [.25, .5, .75].forEach((fraction) => { const y = height * (1 - fraction); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); });
     const gradient = ctx.createLinearGradient(0, 0, width, 0); gradient.addColorStop(0, "#52d9e2"); gradient.addColorStop(1, "#ff63bf"); ctx.strokeStyle = gradient; ctx.lineWidth = 2; ctx.beginPath();
-    recent.forEach((item, index) => { const x = index / Math.max(1, recent.length - 1) * width, y = height - Math.min(120, item.fps) / 120 * height; if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke();
+    recent.forEach((item, index) => { const x = index / Math.max(1, recent.length - 1) * width, y = height * (1 - item.fps / ceiling); if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke();
   }
 
   async function moveFavorite(id, direction = -1, targetId = null) {
@@ -1075,47 +1112,72 @@
 
   async function inspectPwa(kind) {
     const root = state.root, owner = state.owner;
-    const registration = await navigator.serviceWorker?.getRegistration?.();
-    const cacheNames = "caches" in window ? await caches.keys() : [];
-    const estimate = await navigator.storage?.estimate?.();
+    const [worker, availableCache, storage] = await Promise.allSettled([
+      Promise.resolve().then(() => navigator.serviceWorker?.getRegistration?.()),
+      Promise.resolve().then(() => "caches" in window ? caches.keys() : undefined),
+      Promise.resolve().then(() => navigator.storage?.estimate?.())
+    ]);
+    const registration = worker.value, cacheNames = availableCache.value, estimate = storage.value;
     const report = [
-      ["Kết nối", navigator.onLine ? "Online" : "Offline"],
+      ["Kết nối", navigator.onLine ? "Trình duyệt báo có kết nối" : "Trình duyệt báo ngoại tuyến"],
       ["Ngữ cảnh an toàn", window.isSecureContext ? "HTTPS hoặc localhost an toàn" : "Không an toàn; PWA có thể bị chặn"],
-      ["Service Worker", registration?.active ? `Active · ${registration.scope}` : registration ? "Đã đăng ký, chưa active" : "Chưa đăng ký"],
-      ["Cache", `${cacheNames.length} kho`],
-      ["Lưu trữ", estimate ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : "Không hỗ trợ"],
-      ["Cài đặt", typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches ? "Đang chạy standalone" : state.installPrompt ? "Có thể cài" : "Chưa đủ tiêu chí / không hỗ trợ"]
+      ["Service Worker", worker.status === "rejected" ? "Không đọc được đăng ký" : registration?.active ? `Đang hoạt động · ${registration.scope}` : registration ? "Đã đăng ký, chưa hoạt động" : "serviceWorker" in navigator ? "Chưa đăng ký" : "Trình duyệt không hỗ trợ"],
+      ["Cache", cacheNames ? `${cacheNames.length} kho` : availableCache.status === "rejected" ? "Trình duyệt chặn truy cập Cache Storage" : "Không hỗ trợ Cache Storage"],
+      ["Lưu trữ", estimate ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : storage.status === "rejected" ? "Không đọc được dung lượng" : "Không hỗ trợ"],
+      ["Cài đặt", installStatus()]
     ];
-    if (kind === "Offline Mode" && "caches" in window) {
-      const assetPaths = Object.values(OFFLINE_SUITES).flat();
-      const currentUrls = new Map(assetPaths.map(asset => [asset, new URL(offlineAssetUrl(asset), location.href).href]));
-      const cached = new Set();
-      for (const name of cacheNames) {
-        const cache = await caches.open(name);
-        for (const request of await cache.keys()) {
-          const url = new URL(request.url, location.href);
-          assetPaths.forEach((asset) => { if (url.origin === location.origin && url.href === currentUrls.get(asset)) cached.add(asset); });
+    let partial = [worker, availableCache, storage].some(check => check.status === "rejected");
+    if (kind === "Offline Mode") {
+      if (cacheNames) {
+        const currentUrls = new Map(Object.values(OFFLINE_SUITES).flat().map(asset => [new URL(offlineAssetUrl(asset), location.href).href, asset]));
+        const cached = new Set();
+        let unreadable = false;
+        for (const name of cacheNames) {
+          if (root !== state.root || owner !== accountOwner()) return;
+          try {
+            for (const request of await (await caches.open(name)).keys()) {
+              const asset = currentUrls.get(request.url);
+              if (asset) cached.add(asset);
+            }
+          } catch { unreadable = true; }
         }
+        partial ||= unreadable;
+        currentUrls.forEach(asset => report.push([asset, cached.has(asset) ? "Đã có bản đang dùng trong cache" : unreadable ? "Chưa xác minh được" : "Chưa lưu bản đang dùng offline"]));
       }
-      assetPaths.forEach((asset) => report.push([asset, cached.has(asset) ? "Đã có bản đang dùng trong cache" : "Chưa lưu bản đang dùng offline"]));
-      report.push(["Giới hạn", "API/máy chủ không hoạt động khi offline. Không có hàng đợi đồng bộ trong công cụ này."]);
+      report.push(["Phạm vi ngoại tuyến", "Tài nguyên cục bộ có thể dùng khi Service Worker đang kiểm soát trang. API và AI cần có mạng."]);
     }
     if (root !== state.root || owner !== accountOwner()) return;
-    state.root.querySelector("[data-pt-pwa-report]").innerHTML = report.map(([label, value]) => `<article><span>${esc(label)}</span><b>${esc(value)}</b></article>`).join("");
-    status(`Đã kiểm tra ${kind} bằng API trình duyệt.`, "success");
+    root.querySelector("[data-pt-pwa-report]").innerHTML = report.map(([label, value]) => `<article><span>${esc(label)}</span><b>${esc(value)}</b></article>`).join("");
+    status(partial ? "Đã kiểm tra. Một số trạng thái chưa đọc được từ trình duyệt." : `Đã kiểm tra ${kind} bằng API trình duyệt.`, partial ? "warning" : "success");
+  }
+
+  function installStatus() {
+    if (window.matchMedia?.("(display-mode: standalone)")?.matches || navigator.standalone) return "Đang mở dưới dạng ứng dụng";
+    if (state.installPrompt) return "Trình duyệt đã sẵn sàng để cài";
+    return "Chưa có lời mời cài. Xem hướng dẫn để cài từ menu trình duyệt.";
+  }
+
+  function updateInstallAvailability() {
+    const explanation = state.root?.querySelector("[data-pt-install-state]");
+    if (!explanation) return;
+    explanation.textContent = installStatus();
+    state.root.querySelector('[data-pt-action="install-run"]').disabled = !state.installPrompt;
   }
 
   const OFFLINE_SUITES = Object.freeze({
     platform: ["all-tool-state.js", "tool-manifests.js", "tool-runtime.js", "feature-lab.js", "feature-lab.css", "platform-tools.js", "platform-tools.css"],
-    workspace: ["tool-workspace-pro.js", "tool-workspace-pro.css"],
+    workspace: ["tool-workspace-pro.js", "tool-workspace-pro.css", "dinh-dang-json/app.mjs?v=1"],
     utility: ["utility-lab-tools.js", "utility-lab-tools.css"]
   });
   function offlineAssetUrl(asset) {
     if (!Object.values(OFFLINE_SUITES).flat().includes(asset)) throw new Error("Tài nguyên không thuộc danh sách public All Tools.");
+    const expected = new URL(`/${asset}`, location.href);
+    if (expected.search) return expected.href;
     const source = [...document.querySelectorAll("script[src],link[href]")].map(node => node.src || node.href).find(value => {
-      const url = new URL(value, location.href); return url.origin === location.origin && url.pathname === `/${asset}`;
+      const url = new URL(value, location.href);
+      return url.origin === expected.origin && url.pathname === expected.pathname;
     });
-    return source || new URL(`/${asset}`, location.href).href;
+    return source || expected.href;
   }
   async function readBoundedAsset(response, limit = 8 * 1024 * 1024) {
     if (Number(response.headers.get("content-length")) > limit) throw new Error("Tệp vượt giới hạn 8 MB.");
@@ -1342,7 +1404,15 @@
       await dbDelete("settings", settingId("themeUndo"), owner);
       return status("Đã hoàn tác giao diện và dữ liệu đã lưu.", "success");
     }
-    if (action === "notification-permission") { if (!("Notification" in window)) throw new Error("Trình duyệt không hỗ trợ Notification API."); const permission = await Notification.requestPermission(); return status(`Quyền thông báo: ${permission}.`, permission === "granted" ? "success" : "warning"); }
+    if (action === "notification-permission") {
+      const current = notificationPermission();
+      const permission = current === "default" ? await Notification.requestPermission() : current;
+      if (root !== state.root || owner !== accountOwner()) return;
+      const description = notificationLabels[permission] || notificationLabels.default;
+      root.querySelector("[data-pt-notification-permission]").textContent = description;
+      root.querySelector('[data-pt-action="notification-permission"]').disabled = permission !== "default";
+      return status(description, permission === "granted" ? "success" : "warning");
+    }
     if (action === "notification-send") return addNotification();
     if (action === "notification-read") { for (const row of await dbAll("notifications", owner)) await dbPut("notifications", { ...row, read: true }, owner); publishNotificationSignal(owner); if (root === state.root) return render(root.parentElement, tool); return; }
     if (action === "notification-clear") { await dbClear("notifications", owner); publishNotificationSignal(owner); if (root === state.root) return render(root.parentElement, tool); return; }
@@ -1396,15 +1466,41 @@
     if (action === "install-inspect") return inspectPwa("Install App");
     if (action === "offline-prepare") return prepareOffline();
     if (action === "offline-cancel") { state.offlineController?.abort(); return status("Đã yêu cầu dừng tải; những tệp đã lưu vẫn còn trong cache riêng.", "warning"); }
-    if (action === "pwa-update") { const registration = await navigator.serviceWorker?.getRegistration?.(); if (!registration) throw new Error("Chưa có Service Worker để cập nhật."); await registration.update(); return status("Đã yêu cầu kiểm tra bản cập nhật.", "success"); }
+    if (action === "pwa-update") {
+      const registration = await navigator.serviceWorker?.getRegistration?.();
+      if (!registration) throw new Error("Chưa có Service Worker đang đăng ký để cập nhật.");
+      await registration.update();
+      if (root === state.root && owner === accountOwner()) return status("Đã kiểm tra bản cập nhật Service Worker.", "success");
+      return;
+    }
     if (action === "offline-retry") {
       if (!navigator.onLine) return status("Thiết bị báo offline. Chưa có kết nối mạng để kiểm tra.", "warning");
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 6000);
-      state.cleanup.push(() => { clearTimeout(timer); controller.abort(); });
-      try { const response = await fetch(`platform-tools.js?hh-check=${Date.now()}`, { cache: "no-store", signal: controller.signal }); if (!response.ok) throw new Error(`HTTP ${response.status}`); return status("Tệp công cụ truy cập được. Service Worker có thể trả cache; kết quả này không xác minh backend hoặc internet.", "success"); }
-      finally { clearTimeout(timer); }
+      const cancel = () => { clearTimeout(timer); controller.abort(); };
+      state.cleanup.push(cancel);
+      try {
+        const url = new URL("/platform-tools.js", location.href);
+        url.searchParams.set("hh-check", Date.now());
+        const response = await fetch(url, { cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal });
+        if (!response.ok) throw new Error(`Không tải được tệp công cụ (HTTP ${response.status}).`);
+        if (!/(?:javascript|ecmascript)/i.test(response.headers.get("content-type") || "")) throw new Error("Máy chủ trả nội dung khác thay cho tệp JavaScript.");
+        if (root === state.root && owner === accountOwner()) return status("Đã truy cập tệp JavaScript của công cụ. API và AI có trạng thái kết nối riêng.", "success");
+      } finally {
+        clearTimeout(timer);
+        const index = state.cleanup.indexOf(cancel);
+        if (index !== -1) state.cleanup.splice(index, 1);
+      }
     }
-    if (action === "install-run") { if (!state.installPrompt) throw new Error("Install Prompt chưa sẵn sàng. Hãy dùng menu trình duyệt › Cài đặt ứng dụng hoặc kiểm tra manifest/HTTPS."); state.installPrompt.prompt(); const choice = await state.installPrompt.userChoice; state.installPrompt = null; return status(`Kết quả cài đặt: ${choice.outcome}.`, choice.outcome === "accepted" ? "success" : "warning"); }
+    if (action === "install-run") {
+      const prompt = state.installPrompt;
+      if (!prompt) return status(installStatus(), "warning");
+      state.installPrompt = null;
+      updateInstallAvailability();
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      if (root === state.root && owner === accountOwner()) return status(outcome === "accepted" ? "Bạn đã chấp nhận yêu cầu cài đặt trong trình duyệt." : "Đã đóng lời mời cài. Bạn có thể cài lại từ menu trình duyệt.", outcome === "accepted" ? "success" : "warning");
+      return;
+    }
     if (action === "install-help") { const report = state.root.querySelector("[data-pt-pwa-report]"); report.innerHTML = '<article><span>Chrome / Edge</span><b>Menu ⋮ › Cài đặt HH Platform</b></article><article><span>Safari iOS</span><b>Chia sẻ › Thêm vào Màn hình chính</b></article><article><span>Yêu cầu</span><b>HTTPS + manifest + Service Worker</b></article>'; return status("Đã mở hướng dẫn cài đặt theo trình duyệt.", "success"); }
     if (action === "shortcut-add") { const row = await upsertShortcut(values(), state.shortcutEditing, owner); assertAccount(owner); if (root !== state.root) return; clearShortcutEditor(); await render(root.parentElement, tool); if (state.owner === owner && state.active === tool) { state.root.querySelector(`[data-pt-action="shortcut-edit:${CSS.escape(row.id)}"]`)?.focus(); status("Đã lưu phím tắt trên thiết bị, chỉ có hiệu lực trong All Tools.", "success"); } return; }
     if (action === "shortcut-record") { state.shortcutRecording = !state.shortcutRecording; root.querySelector('[data-pt-action="shortcut-record"]').setAttribute("aria-pressed", String(state.shortcutRecording)); root.querySelector("[data-pt-recorder-status]").textContent = state.shortcutRecording ? "Đang ghi: bấm một tổ hợp an toàn. Escape hủy." : "Đã dừng ghi, chưa lưu dữ liệu."; if (state.shortcutRecording) root.querySelector("[data-pt-recorder]").focus(); return; }
@@ -1506,7 +1602,7 @@
       if (tool === "Favorite Manager" && ["linkQuery", "linkFolder"].includes(event.target.name)) refreshFavoriteLinks();
       if (["shortcutFile", "shortcutImportMode"].includes(event.target.name)) { state.shortcutImport = null; state.shortcutImportVersion++; root.querySelector('[data-pt-action="shortcut-import-apply"]').disabled = true; root.querySelector("[data-pt-shortcut-import]").textContent = "Tệp hoặc cách nhập đã đổi. Nhấn Kiểm tra tệp lại trước khi áp dụng."; }
       if (event.target.name === "count") root.querySelector("[data-pt-count]").textContent = event.target.value;
-      if (event.target.name === "settingSearch") { const query = event.target.value.toLowerCase(); root.querySelectorAll("[data-pt-settings] > label").forEach((row) => { row.hidden = !row.dataset.search.includes(query); }); }
+      if (event.target.name === "settingSearch") { const query = normalizeSearch(event.target.value); root.querySelectorAll("[data-pt-settings] > label").forEach((row) => { row.hidden = !matchesSearch(`${row.dataset.search} ${row.textContent}`, query); }); }
       if (event.target.name === "importFile") { state.importFile = event.target.files?.[0] || null; state.importPayload = null; root.querySelector('[data-pt-action="import-commit"]').disabled = true; }
       if (["scope", "format"].includes(event.target.name) && state.active === "Export Data") { state.generatedExport = ""; root.querySelector('[data-pt-action="export-download"]').disabled = true; }
       saveDraft();
@@ -1515,11 +1611,27 @@
       if (root !== state.root || owner !== accountOwner() || event.defaultPrevented || event.repeat || event.isComposing || event.getModifierState?.("AltGraph")) return;
       if (recordShortcutKey(event)) return;
       if (event.key === "Escape") { root.querySelector("[data-pt-confirm]")?.remove(); state.confirmedAction = null; state.confirmedImport = null; if (state.active === "Command Palette++") root.querySelector('input[name="query"]')?.focus(); }
-      if (["ArrowDown", "ArrowUp"].includes(event.key) && event.target.name === "query") { event.preventDefault(); const rows = [...root.querySelectorAll("[data-pt-results] .pt-result")]; rows[event.key === "ArrowUp" ? rows.length - 1 : 0]?.focus(); }
-      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && event.target.matches("[data-pt-results] .pt-result")) { event.preventDefault(); const rows = [...root.querySelectorAll("[data-pt-results] .pt-result")], index = rows.indexOf(event.target), next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows[next]?.focus(); }
-      if (event.key === "Enter" && event.target.name === "query") { event.preventDefault(); const result = root.querySelector("[data-pt-results] .pt-result"); if (result) result.click(); else if (state.active === "History Manager") handleAction("history-filter").catch((error) => status(error.message, "error")); }
+      const selector = "[data-pt-results] button.pt-result";
+      if (["ArrowDown", "ArrowUp"].includes(event.key) && event.target.name === "query") { const rows = [...root.querySelectorAll(selector)]; if (rows.length) { event.preventDefault(); rows[event.key === "ArrowUp" ? rows.length - 1 : 0].focus(); } }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && event.target.matches(selector)) { event.preventDefault(); const rows = [...root.querySelectorAll(selector)], index = rows.indexOf(event.target), next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows[next]?.focus(); }
+      if (event.key === "Enter" && event.target.name === "query") {
+        event.preventDefault();
+        const reportError = error => { if (root === state.root && owner === accountOwner()) status(error.message, "error"); };
+        if (tool === "History Manager") handleAction("history-filter").catch(reportError);
+        else if (["Global Search", "Command Palette++"].includes(tool)) {
+          const query = event.target.value;
+          runSearch(tool === "Command Palette++").then(() => {
+            if (root === state.root && owner === accountOwner() && event.target.value === query) root.querySelector(selector)?.click();
+          }).catch(reportError);
+        }
+      }
     };
-    const onChange = event => { if (tool === "History Manager" && ["historyTool", "historyAction", "historySource", "historyFrom", "historyTo"].includes(event.target.name) || tool === "Favorite Manager" && ["favoriteGroup", "favoriteCollection", "linkFolder"].includes(event.target.name) || ["shortcutFile", "shortcutImportMode"].includes(event.target.name)) onInput(event); };
+    const onChange = event => {
+      if (tool === "Global Search" && ["kind", "limit"].includes(event.target.name)) {
+        runSearch().catch(error => { if (root === state.root && owner === accountOwner()) status(error.message, "error"); });
+      }
+      if (tool === "History Manager" && ["historyTool", "historyAction", "historySource", "historyFrom", "historyTo"].includes(event.target.name) || tool === "Favorite Manager" && ["favoriteGroup", "favoriteCollection", "linkFolder"].includes(event.target.name) || ["shortcutFile", "shortcutImportMode"].includes(event.target.name)) onInput(event);
+    };
     root.addEventListener("click", onClick); root.addEventListener("input", onInput); root.addEventListener("change", onChange); root.addEventListener("keydown", onKey);
     const dropzone = root.querySelector(".pt-dropzone");
     const onDragOver = (event) => { event.preventDefault(); dropzone?.classList.add("is-dragging"); };
@@ -1542,11 +1654,28 @@
     const favoriteDrop = (event) => { if (!draggedFavorite) return; event.preventDefault(); const to = event.target.closest("[data-pt-favorite]")?.dataset.ptFavorite; if (to) moveFavorite(draggedFavorite, 0, to).catch((error) => status(error.message, "error")); draggedFavorite = ""; };
     const favoriteEnd = () => { draggedFavorite = ""; };
     favoriteList?.addEventListener("dragstart", favoriteStart); favoriteList?.addEventListener("dragover", favoriteOver); favoriteList?.addEventListener("drop", favoriteDrop); favoriteList?.addEventListener("dragend", favoriteEnd);
-    const visibility = () => { if (!document.hidden) return; cancelAnimationFrame(state.progressFrame); state.progress.running = false; state.progressDetach?.(); state.progressDetach = null; cancelAnimationFrame(state.fpsFrame); state.fps.running = false; state.longTaskObserver?.disconnect(); state.longTaskObserver = null; stopSkeleton(); status("Tab bị ẩn: đã tạm dừng đo/hiệu ứng. Nhấn bắt đầu để tiếp tục.", "warning"); };
+    let pendingNotificationSync = false;
+    const syncNotifications = () => render(root.parentElement, tool).catch(error => { if (root === state.root) status(error.message, "error"); });
+    const visibility = () => {
+      if (!document.hidden) {
+        if (pendingNotificationSync && root === state.root && owner === accountOwner() && root.querySelector('input[name="listenLocal"]')?.checked) syncNotifications();
+        return;
+      }
+      const running = state.progress.running || state.fps.running;
+      cancelAnimationFrame(state.progressFrame);
+      state.progress.running = false;
+      state.progressDetach?.(); state.progressDetach = null;
+      cancelAnimationFrame(state.fpsFrame);
+      state.fps.running = false;
+      state.longTaskObserver?.disconnect(); state.longTaskObserver = null;
+      if (tool === "Loading Skeleton" && root.querySelector("[data-pt-skeleton-stage]")?.hasAttribute("aria-busy")) stopSkeleton();
+      if (running) status("Tab bị ẩn nên phép đo đã dừng. Nhấn bắt đầu để tiếp tục.", "warning");
+    };
     document.addEventListener("visibilitychange", visibility);
     const notificationSync = event => {
-      if (tool !== "Realtime Notification" || root !== state.root || document.hidden || state.owner !== accountOwner() || !root.querySelector('input[name="listenLocal"]')?.checked || event.key !== `hh.all-tools.notification-signal.v1.${state.owner}`) return;
-      render(root.parentElement, tool).catch(error => { if (root === state.root) status(error.message, "error"); });
+      if (tool !== "Realtime Notification" || root !== state.root || state.owner !== accountOwner() || !root.querySelector('input[name="listenLocal"]')?.checked || event.key !== `hh.all-tools.notification-signal.v1.${state.owner}`) return;
+      if (document.hidden) pendingNotificationSync = true;
+      else syncNotifications();
     };
     addEventListener("storage", notificationSync); state.cleanup.push(() => removeEventListener("storage", notificationSync));
     state.cleanup.push(() => { document.removeEventListener("visibilitychange", visibility); favoriteList?.removeEventListener("dragstart", favoriteStart); favoriteList?.removeEventListener("dragover", favoriteOver); favoriteList?.removeEventListener("drop", favoriteDrop); favoriteList?.removeEventListener("dragend", favoriteEnd); });
@@ -1582,7 +1711,8 @@
     return true;
   }
 
-  addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.installPrompt = event; const button = state.root?.querySelector('[data-pt-action="install-run"]'); if (button) button.disabled = false; });
+  addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.installPrompt = event; updateInstallAvailability(); });
+  addEventListener("appinstalled", () => { state.installPrompt = null; updateInstallAvailability(); });
   const accountChanged = () => {
     refreshShortcutRuntime();
     if (state.owner === accountOwner()) return;

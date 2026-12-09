@@ -4,13 +4,14 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const { chromium } = require(process.env.HH_QA_PLAYWRIGHT || "playwright");
 const { execFileSync } = require("node:child_process");
 const repo = path.resolve(__dirname, ".."), output = path.join(repo, ".study-local/all-tools-qa"), results = [];
-const productionCSP = JSON.parse(execFileSync("git", ["show", "HEAD:vercel.json"], { cwd: repo, encoding: "utf8" })).headers.flatMap(row => row.headers).find(row => row.key === "Content-Security-Policy").value;
+const productionCSP = JSON.parse(fs.readFileSync(path.join(repo, "vercel.json"), "utf8")).headers.flatMap(row => row.headers).find(row => row.key === "Content-Security-Policy").value;
 const server = http.createServer((req, res) => {
-  const name = decodeURIComponent(new URL(req.url, "http://localhost").pathname), file = path.resolve(repo, "." + name);
+  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  const name = pathname.endsWith("/") ? pathname + "index.html" : pathname, file = path.resolve(repo, "." + name);
   if (!file.startsWith(repo + path.sep) || name.split("/").some(part => part.startsWith(".") || ["api", "utils", "node_modules"].includes(part))) return res.writeHead(403).end();
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
-  res.setHeader("Content-Type", ({ ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" })[path.extname(file)] || "application/octet-stream");
-  if (name.startsWith("/tests/fixtures/all-tools")) res.setHeader("Content-Security-Policy", productionCSP);
+  res.setHeader("Content-Type", ({ ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".webp": "image/webp" })[path.extname(file)] || "application/octet-stream");
+  if (name.startsWith("/tests/fixtures/all-tools") || name === "/index.html") res.setHeader("Content-Security-Policy", productionCSP);
   const relative = name.slice(1);
   if (process.env.HH_QA_STAGED_RELEASE === "1" && ["index.html", "sw.js", "auth-platform.js", "auth-neon-gateway.css"].includes(relative)) {
     // Verify the selected release, not another unfinished authentication draft.
@@ -23,6 +24,12 @@ const pass = name => { results.push(name); console.log("PASS " + name); };
 async function main() {
   fs.mkdirSync(output, { recursive: true }); await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
+  if (process.env.HH_QA_PRIMARY === "1") {
+    const primaryOutput = path.resolve(repo, process.env.HH_QA_OUTPUT || "artifacts/all-tool-v1105");
+    try { await require("./all-tools-qa/audit")({ chromium, origin, output: primaryOutput, executablePath: process.env.HH_QA_CHROMIUM }); }
+    finally { await new Promise(resolve => server.close(resolve)); }
+    return;
+  }
   let browser;
   try {
     browser = await chromium.launch({ headless: true, executablePath: process.env.HH_QA_CHROMIUM });
@@ -111,6 +118,7 @@ async function main() {
     await go("global-search");
     if (await page.locator("[data-lab-toggle]").getAttribute("aria-expanded") === "false") await page.locator("[data-lab-toggle]").click();
     await page.locator("[data-lab-favorite]").click(); await page.locator("[data-lab-pin]").click();
+    await page.locator(".feature-lab__advanced summary").click();
     await page.locator("[data-lab-collection]").selectOption("favorites");
     assert.equal(await page.locator("[data-lab-feature]:visible").count(), 1);
     await page.locator("[data-lab-collection]").selectOption("all"); await page.locator("[data-lab-search]").fill("not-a-real-tool-xyz");
@@ -128,6 +136,7 @@ async function main() {
     assert.equal(await page.locator('[data-lab-group="Developer"]').isVisible(), false);
     await page.locator("[data-lab-search]").fill("");
     await page.locator("[data-lab-group-filter]").selectOption("Developer");
+    await page.locator(".feature-lab__advanced summary").click();
     await page.locator("[data-lab-runtime-filter]").selectOption("browser");
     await page.locator("[data-lab-sort]").selectOption("name");
     const catalogNames = await page.locator("[data-lab-feature]:visible b").allTextContents();
@@ -259,9 +268,9 @@ async function main() {
     await page.locator('[data-pt-action="favorite-catalog-add"]').click();
     await page.waitForFunction(() => HHAllToolState.readCatalogPreferences().favorites.includes("markdown-editor"));
     if (await page.locator("[data-lab-toggle]").getAttribute("aria-expanded") === "false") await page.locator("[data-lab-toggle]").click();
-    await page.locator("[data-lab-collection]").selectOption("favorites");
+    await page.locator('[data-lab-collection-button="favorites"]').click();
     assert.equal(await page.locator('[data-lab-feature="markdown-editor"]').isVisible(), true);
-    await page.locator("[data-lab-collection]").selectOption("all");
+    await page.locator('[data-lab-collection-button="all"]').click();
     pass("Favorite Manager updates the actual All Tool catalog immediately without remounting the active tool");
     await page.locator('[name="catalogTool"]').selectOption("notes"); await page.locator('[data-pt-action="favorite-catalog-add"]').click();
     await page.waitForFunction(() => HHAllToolState.readCatalogPreferences().favorites.includes("notes"));
@@ -274,10 +283,10 @@ async function main() {
     await page.waitForFunction(() => { const ids = HHAllToolState.readCatalogPreferences().favorites; return ids.includes("json-viewer") && ids.includes("markdown-editor") && ids.indexOf("json-viewer") < ids.indexOf("markdown-editor"); });
     const favoritesAfter = await page.evaluate(() => HHAllToolState.readCatalogPreferences().favorites);
     assert.deepEqual([...favoritesAfter].sort(), [...favoritesBefore].sort()); assert.equal(favoritesAfter.indexOf("notes"), favoritesBefore.indexOf("notes"));
-    await page.locator("[data-lab-collection]").selectOption("favorites"); await page.locator("[data-lab-sort]").selectOption("registry");
+    await page.locator('[data-lab-collection-button="favorites"]').click();
     const favoriteOrder = await page.locator("[data-lab-feature]:visible").evaluateAll(nodes => nodes.map(node => node.dataset.labFeature));
     assert.ok(favoriteOrder.includes("json-viewer") && favoriteOrder.includes("markdown-editor") && favoriteOrder.indexOf("json-viewer") < favoriteOrder.indexOf("markdown-editor"));
-    await page.locator("[data-lab-collection]").selectOption("all");
+    await page.locator('[data-lab-collection-button="all"]').click();
     await page.screenshot({ path: path.join(output, "all-tools-favorites.png"), fullPage: true });
     pass("Filtered Favorite Manager reordering by Enter updates the same catalog order and preserves items outside the filter");
     await go("keyboard-shortcuts"); await page.locator('[name="label"]').fill("QA Calculator shortcut");
@@ -423,8 +432,9 @@ async function main() {
     await go("offline-mode"); await page.locator('[data-pt-action="offline-prepare"]').click();
     await page.waitForFunction(() => document.querySelector("[data-pt-status]").textContent.includes("Đã lưu"));
     const offlineURLs = await page.evaluate(async () => (await (await caches.open("hh-alltools-offline-v2")).keys()).map(row => row.url));
-    assert.ok(offlineURLs.length >= 8); assert.ok(offlineURLs.every(url => /\.(?:js|css)(?:\?|$)/.test(url) && !url.includes("/api/") && !url.includes("auth")));
-    pass("Offline Mode actually writes only selected public JS/CSS assets into its isolated browser cache");
+    assert.ok(offlineURLs.length >= 8); assert.ok(offlineURLs.every(url => /\.(?:m?js|css)(?:\?|$)/.test(url) && !url.includes("/api/") && !url.includes("auth")));
+    assert.ok(offlineURLs.includes(origin + "/dinh-dang-json/app.mjs?v=1"));
+    pass("Offline Mode writes only selected public scripts and styles into its isolated browser cache");
     await go("ocr");
     const imageData = await page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 900; canvas.height = 180; const ctx = canvas.getContext("2d"); ctx.fillStyle = "white"; ctx.fillRect(0, 0, 900, 180); ctx.fillStyle = "black"; ctx.font = "bold 48px Arial"; ctx.fillText("HH TOOLS STUDY 123", 35, 105); return canvas.toDataURL("image/png").split(",")[1]; });
     await page.locator("[data-tool-ocr-file]").setInputFiles({ name: "qa-ocr.png", mimeType: "image/png", buffer: Buffer.from(imageData, "base64") });
@@ -456,7 +466,7 @@ async function main() {
       assert.ok(contrast.length >= 3); for (const row of contrast) { assert.ok(row.opaque, "Solid contrast probe needs an opaque surface"); assert.ok(row.ratio >= 4.5, `${tool}: ${row.selector} contrast ${row.ratio}`); }
     }
     await go("keyboard-shortcuts"); await page.screenshot({ path: path.join(output, "all-tools-shortcuts-light.png"), fullPage: true });
-    assert.equal(await page.locator('.feature-lab__head small').evaluate(node => getComputedStyle(node).color), "rgb(51, 70, 97)");
+    assert.equal(await page.locator("[data-lab-search]").evaluate(node => getComputedStyle(node).color), "rgb(23, 38, 64)");
     pass("Light-mode shortcuts, favorites and search use readable solid-surface labels/fields/buttons/kbd; spot-checked computed contrast is at least 4.5:1");
     await go("kanban"); assert.equal(await page.locator("[data-lab-route]").getAttribute("data-color-mode"), "light");
     await page.reload(); await page.evaluate(() => HHFeatureLab.ready()); assert.equal(await page.locator("[data-lab-route]").getAttribute("data-color-mode"), "light");
@@ -624,7 +634,8 @@ async function main() {
     await shell.evaluate(() => location.hash = "#/tools/platform/global-search");
     await shell.locator('[data-platform-tool="global-search"] [name="query"]').waitFor({ timeout: 45000 });
     assert.equal(await shell.locator(".app-header").count(), 1); assert.equal(await shell.locator(".app-sidebar").count(), 1);
-    assert.equal(await shell.locator("[data-hh-planet]").count(), 25); assert.equal(await shell.locator(".feature-lab-open").isVisible(), false);
+    assert.equal(await shell.locator("[data-feature-lab-route-host]").count(), 1);
+    assert.equal(await shell.locator(".feature-lab-open").isVisible(), false);
     assert.equal(await shell.evaluate(() => HHFeatureLab.catalog().length), 86);
     await shell.locator('[data-lab-feature="notes"]').click(); await shell.locator('[data-ut-tool="notes"] [name="title"]').waitFor();
     await shell.locator('[name="title"]').fill("Ghi chú trong App Shell"); await shell.locator('[name="meta"]').fill("Dữ liệu khách All Tool riêng"); await shell.locator('[data-ut-action="record-add"]').click();

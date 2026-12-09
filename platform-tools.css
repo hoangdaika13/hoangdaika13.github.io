@@ -52,3 +52,33 @@ html[data-density=compact] .pt-card{padding:10px}html[data-density=compact] .pt-
   .pt-workspace[data-color-mode=light] button:focus-visible,.pt-workspace[data-color-mode=light] [tabindex]:focus-visible{outline-color:var(--pt-light-accent)}
   .pt-workspace[data-color-mode=light] input:focus,.pt-workspace[data-color-mode=light] select:focus,.pt-workspace[data-color-mode=light] textarea:focus{border-color:var(--pt-light-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--pt-light-accent) 20%,transparent)}
 }
+
+.pt-result--static {
+  cursor: default;
+  grid-template-columns: 30px minmax(0, 1fr);
+}
+.pt-result--static:hover {
+  transform: none;
+}
+.pt-pwa-report article {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.pt-pwa-report b {
+  max-width: none;
+  white-space: normal;
+}
+.pt-workspace .pt-settings > [hidden] {
+  display: none;
+}
+.pt-workspace :is(.pt-button, .pt-result, .pt-timeline button, .pt-favorites button, .pt-shortcuts button) {
+  min-height: 44px;
+}
+@media (max-width: 620px) {
+  .pt-pwa-report article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}

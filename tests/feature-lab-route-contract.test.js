@@ -12,6 +12,7 @@ test("Professional Toolkit uses dedicated dynamic routes and mounts the selected
 
   assert.match(shell, /route === "\/tools" \|\| route\.startsWith\("\/tools\/"\)/);
   assert.match(shell, /HHFeatureLab\?\.mount/);
+  assert.match(shell, /voice-ai\|workspace-files\|developer\|productivity\|system/);
   assert.match(shell, /location\.hash = `#\/tools\/\$\{nextToolId\}`/);
   assert.match(lab, /data-lab-feature/);
   assert.match(lab, /onNavigate\(next\.id\)/);
@@ -26,16 +27,17 @@ test("Professional Toolkit uses dedicated dynamic routes and mounts the selected
 test("platform loader includes runtime, manifests, dedicated suites and nested tool routes", () => {
   const loader = read("performance-loader.js");
   assert.match(read("index.html"), /performance-loader\.js\?v=\d+/);
-  for (const asset of [
-    "all-tool-state.js?v=2",
-    "tool-manifests.js?v=2",
-    "tool-runtime.js?v=2",
-    "feature-lab.css?v=8",
-    "feature-lab.js?v=10",
-    "platform-tools.js?v=5",
-    "tool-workspace-pro.js?v=5",
-    "utility-lab-tools.js?v=14"
-  ]) assert.match(loader, new RegExp(asset.replace(/[.?+]/g, "\\$&")));
+  const assets = [
+    "all-tool-state.js", "tool-manifests.js", "tool-runtime.js", "feature-lab.css", "feature-lab.js",
+    "platform-tools.css", "platform-tools.js", "tool-workspace-pro.css", "tool-workspace-pro.js",
+    "utility-lab-tools.css", "utility-lab-tools.js"
+  ];
+  const worker = read("sw.js");
+  for (const asset of assets) {
+    const versioned = [...loader.matchAll(/"([^"]+\?v=\d+)"/g)].map(match => match[1]).find(url => url.startsWith(asset + "?"));
+    assert.ok(versioned, asset + " has a loader URL");
+    assert.ok(worker.includes('"./' + versioned + '"'), versioned + " matches the active cache catalog");
+  }
   assert.match(loader, /value\.startsWith\("\/tools"\)/);
 });
 
@@ -46,8 +48,5 @@ test("toolkit source is UTF-8 and service worker publishes the new assets", () =
   }
   const worker = read("sw.js");
   assert.match(worker, /hh-identity-portal-v\d+/);
-  assert.match(worker, /feature-lab\.css\?v=8/);
-  assert.match(worker, /platform-tools\.css\?v=5/);
-  assert.match(worker, /tool-workspace-pro\.js\?v=5/);
-  assert.match(worker, /utility-lab-tools\.js\?v=14/);
+  assert.match(worker, /"\.\/dinh-dang-json\/app\.mjs\?v=1"/);
 });

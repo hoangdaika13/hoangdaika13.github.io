@@ -8227,14 +8227,16 @@ function initAppShell() {
       else mountSimpleView("Trung tâm tài khoản", "Đang tải hồ sơ và dữ liệu bảo mật từ máy chủ...", "");
       remember("account-center");
     } else if (route === "/tools" || route.startsWith("/tools/")) {
-      const toolId = (parts[1] === "platform" ? parts[2] : parts[1]) || "global-search";
+      const legacyGroup = parts.length === 3 && /^(platform|voice-ai|workspace-files|developer|productivity|system)$/.test(parts[1]);
+      const toolId = (legacyGroup ? parts[2] : parts[1]) || "global-search";
       const toolMeta = window.HHFeatureLab?.getTool?.(toolId);
-      updatePageHeader(toolMeta?.name || "HH Professional Toolkit", toolMeta?.description || "86 công cụ có engine, lịch sử, trạng thái và giao diện riêng theo đúng chức năng.", route);
+      updatePageHeader(route === "/tools" ? "All Tool" : toolMeta?.name || "All Tool", route === "/tools" ? "Tìm công cụ theo việc bạn muốn làm." : toolMeta?.description || "", route);
       workspace.innerHTML = '<div data-feature-lab-route-host></div>';
       const toolHost = workspace.firstElementChild;
       if (window.HHFeatureLab?.mount) {
         window.HHFeatureLab.mount(toolHost, {
           toolId,
+          catalogue: route === "/tools",
           onNavigate: (nextToolId) => { location.hash = `#/tools/${nextToolId}`; }
         });
       } else {

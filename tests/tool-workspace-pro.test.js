@@ -95,8 +95,8 @@ test("OCR, speech, Monaco and plugin systems provide real capability gates", () 
   assert.match(source, /tesseract\.createWorker\(languages, 1/);
   assert.match(source, /\/vendor\/tessdata\//);
   assert.match(source, /worker\.terminate\(\)/);
-  assert.match(source, /run\.canceled/);
-  assert.match(source, /monaco\.editor\.create/);
+  assert.match(source, /run\.controller\.abort\(\)/);
+  assert.match(source, /runtime\.editor\.create/);
   assert.match(source, /Không cho phép mã thực thi trong manifest/);
   assert.match(source, /plugin\.entry \|\| plugin\.script \|\| plugin\.code/);
   assert.match(source, /PLUGIN_ENGINES/);

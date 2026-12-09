@@ -23,7 +23,7 @@ test("Platform runtime declares a manifest and a dedicated route for every reque
 test("Platform tools use real browser engines and explicit capability fallbacks", () => {
   ["indexedDB.open", "requestAnimationFrame", "PerformanceObserver", "Notification.requestPermission", "serviceWorker", "caches.keys", "navigator.storage", "beforeinstallprompt", "matchMedia"].forEach((contract) => assert.ok(source.includes(contract), contract));
   assert.match(source, /Trình duyệt không hỗ trợ Notification API/);
-  assert.match(source, /Install Prompt chưa sẵn sàng/);
+  assert.match(source, /Chưa có lời mời cài.*menu trình duyệt/);
   assert.match(source, /GPU telemetry/);
 });
 

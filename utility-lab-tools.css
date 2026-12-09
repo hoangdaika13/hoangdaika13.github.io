@@ -64,3 +64,8 @@
 .ut-sensitive-result>header{flex-wrap:wrap}.ut-sensitive-result>header button,.ut-password-classes .ut-checks label{min-height:44px}.ut-sensitive-result>header button{white-space:normal;max-width:100%;overflow-wrap:anywhere}.ut-sensitive-result pre:focus-visible{outline:3px solid var(--ut-cyan);outline-offset:-3px}
 @container(max-width:700px){.ut-workspace:is([data-ut-tool=hash-generator],[data-ut-tool=password-toolkit]) .ut-layout{grid-template-columns:minmax(0,1fr)}.ut-password-classes .ut-checks{grid-template-columns:minmax(0,1fr)}.ut-sensitive-result>.ut-actions .ut-button{flex:1 1 150px}}
 @media(forced-colors:active){.ut-password-classes,.ut-password-explanation{background:Canvas;color:CanvasText}.ut-sensitive-result pre{color:CanvasText}.ut-workspace [data-ut-hash-compare]{color:CanvasText!important;border-color:ButtonText}}
+.ut-qr-controls{display:grid;gap:18px}
+.ut-qr-controls>section+section{border-top:1px solid var(--ut-line);padding-top:16px}
+.ut-qr-controls [hidden]{display:none}
+.ut-qr-controls video{display:block;width:100%;max-height:360px;aspect-ratio:4/3;object-fit:contain;border:1px solid var(--ut-line);border-radius:12px;background:#080d18}
+.ut-qr-controls input[type=file]{width:100%;min-width:0;max-width:100%;color:inherit}

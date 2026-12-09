@@ -41,13 +41,14 @@ function harness(options = {}) {
   URLClass.revokeObjectURL = (key) => blobs.delete(key);
   const context = vm.createContext({ window, Date: TestDate, crypto: webcrypto, navigator: { onLine: true, hardwareConcurrency: 8, clipboard: { async writeText() {}, async readText() { return "clipboard text"; } }, ...(options.navigator || {}) }, localStorage: { getItem: (key) => storage.get(key) || null, setItem(key, val) { if (writeFails) throw new Error("quota"); storage.set(key, val); }, removeItem: (key) => storage.delete(key) }, document, performance: { now: () => now }, innerWidth: 900, innerHeight: 1200, TextEncoder, TextDecoder, Uint8Array, Uint8ClampedArray, Uint16Array, Blob, URL: URLClass, AbortController, btoa: (text) => Buffer.from(text, "binary").toString("base64"), atob: (text) => Buffer.from(text, "base64").toString("binary"), fetch: options.fetch || (async () => new Response("{}", { status: 200 })), createImageBitmap: options.bitmap || (async () => ({ width: 100, height: 100, close() {} })), console, setTimeout, clearTimeout, setInterval(fn) { const key = ++sequence; intervals.set(key, fn); return key; }, clearInterval: (key) => intervals.delete(key) });
   if (options.bitmap) window.createImageBitmap = options.bitmap;
+  if (options.legacyJSON) vm.runInContext("JSON.rawJSON = undefined; JSON.parse = ((parse) => (text, revive) => parse(text, revive && ((key, item) => revive(key, item))))(JSON.parse)", context);
   vm.runInContext(source, context);
   const api = window.HHUtilityTools;
   const mount = (id) => api.mount(host, { toolId: id });
   const field = (name, value) => { const entry = root.fields.get(name); assert.ok(entry, `field ${name}`); if (typeof value === "boolean") entry.checked = value; else entry.value = String(value); return entry; };
   async function click(action, extra = {}) { const button = node("", "", "BUTTON"); button.dataset = action ? { utAction: action, ...extra } : extra; const event = { target: button, preventDefault() {}, stopPropagation() {} }; return root.events.get("click")(event); }
   const store = () => JSON.parse(storage.get(`hh.utility-tools.v2.${scope}`) || "{}");
-  return { api, root, host, storage, globals, intervals, document, downloads, mount, field, click, store, markup: () => markup, output: () => root.elements.get("data-ut-output")?.textContent, status: () => root.elements.get("data-ut-status"), setScope(next) { scope = next; }, authChanged() { globals.get("hh:auth-change")?.(); }, advance(ms) { now += ms; for (const fn of [...intervals.values()]) fn(); }, failWrites() { writeFails = true; } };
+  return { api, root, host, storage, globals, intervals, document, downloads, mount, field, click, store, markup: () => markup, output: () => root.elements.get("data-ut-output")?.textContent, status: () => root.elements.get("data-ut-status"), setScope(next) { scope = next; }, authChanged() { globals.get("hh:auth-change")?.(); }, advance(ms) { now += ms; for (const fn of [...intervals.values()]) fn(); }, setHidden(hidden) { document.hidden = hidden; documentListeners.get("visibilitychange")?.(); }, failWrites() { writeFails = true; } };
 }
 
 test("all 53 utilities mount distinct named workspaces without placeholder renderer", () => {
@@ -89,8 +90,22 @@ test("timer pause/resume, tool switching, reload anchoring and stopwatch laps wo
 
 test("hidden tabs stop UI timers while elapsed wall time remains accurate", async () => {
   const env = harness(); env.mount("pomodoro"); env.field("minutes", "25"); await env.click("timer-start"); assert.equal(env.intervals.size, 1);
-  env.document.hidden = true; env.document.addEventListener = env.document.addEventListener; // visibility dispatched using the mount-owned listener below.
-  env.api.cleanup(); assert.equal(env.intervals.size, 0); env.advance(120000); env.document.hidden = false; env.mount("pomodoro"); assert.equal(env.root.elements.get("data-ut-timer").textContent, "23:00"); env.api.cleanup();
+  env.setHidden(true); assert.equal(env.intervals.size, 0);
+  env.advance(120000); env.setHidden(false); assert.equal(env.root.elements.get("data-ut-timer").textContent, "23:00");
+  env.mount("countdown"); env.field("minutes", "1"); await env.click("timer-start"); env.setHidden(true); env.advance(59950); env.setHidden(false);
+  assert.equal(env.root.elements.get("data-ut-timer").textContent, "00:01");
+  env.setHidden(true); env.advance(120000); env.setHidden(false);
+  assert.equal(env.root.elements.get("data-ut-timer").textContent, "00:00"); assert.equal(env.intervals.size, 0);
+  assert.equal(env.store().timers.countdown.status, "complete"); assert.equal(env.store().timers.countdown.elapsedMs, 60000); assert.equal(env.store().timers.countdown.anchor, null);
+  env.mount("countdown"); assert.match(env.root.elements.get("data-ut-phase").textContent, /Hoàn thành/); env.api.cleanup();
+});
+
+test("damaged utility data is preserved and can be exported verbatim", async () => {
+  const env = harness(); const key = "hh.utility-tools.v2.account:A", raw = '{"notes":[{"title":"Bản cũ"}';
+  env.storage.set(key, raw); env.mount("notes"); env.field("title", "Bản mới"); await env.click("record-add");
+  assert.equal(env.storage.get(key), raw); assert.equal(env.root.fields.get("title").value, "Bản mới"); assert.match(env.status().textContent, /kho dữ liệu hiện tại không đọc được/);
+  env.mount("productivity-dashboard"); await env.click("record-export-all");
+  assert.equal(env.downloads[0].name, "hh-productivity.raw.txt"); assert.equal(await env.downloads[0].blob.text(), raw); assert.equal(env.storage.get(key), raw); env.api.cleanup();
 });
 
 test("password/hash/API/clipboard contents are never copied into action history", async () => {
@@ -133,6 +148,27 @@ test("QR fallback decodes a real QR pixel buffer and releases image/canvas resou
   const env = harness({ window: { jsQR }, bitmap: async () => ({ width, height: width, close() { closed = true; } }), canvas: () => canvas }); env.mount("qr-scanner"); env.root.fields.get("qr-file").files = [{ size: 1000, type: "image/png" }]; await env.click("qr-scan"); assert.equal(env.output(), content); assert.equal(closed, true); assert.equal(canvas.width, 0); assert.equal(canvas.height, 0); env.api.cleanup();
 });
 
+test("QR camera asks on demand and releases a stream after hiding or leaving during permission", async () => {
+  let requests = 0, stopped = 0, fulfill;
+  const stream = { getTracks: () => [{ stop() { stopped++; } }] };
+  const env = harness({ navigator: { mediaDevices: { getUserMedia: () => { requests++; return new Promise(resolve => { fulfill = resolve; }); } } } });
+  env.mount("qr-scanner"); assert.equal(requests, 0);
+  const opening = env.click("qr-camera-start"); env.mount("notes"); fulfill(stream); await opening;
+  assert.equal(stopped, 1);
+  env.mount("qr-scanner"); const video = env.root.elements.get("data-ut-qr-video"); video.play = async () => {};
+  const openingAgain = env.click("qr-camera-start"); fulfill(stream); await openingAgain;
+  assert.equal(video.srcObject, stream); assert.equal(env.root.elements.get("data-ut-qr-camera").hidden, false);
+  env.setHidden(true); assert.equal(video.srcObject, null); assert.equal(stopped, 2);
+  assert.equal(env.root.elements.get("data-ut-qr-camera").hidden, true); assert.match(env.status().textContent, /Camera đã tắt/); env.api.cleanup();
+});
+
+test("QR camera denial keeps an accessible image fallback", async () => {
+  const env = harness({ navigator: { mediaDevices: { async getUserMedia() { throw Object.assign(new Error("denied"), { name: "NotAllowedError" }); } } } });
+  env.mount("qr-scanner"); await env.click("qr-camera-start");
+  assert.match(env.status().textContent, /Quyền truy cập camera chưa được cấp.*chọn ảnh QR/);
+  assert.ok(env.root.fields.get("qr-file")); assert.equal(env.root.elements.get("data-ut-qr-camera").hidden, true); env.api.cleanup();
+});
+
 test("JSON Viewer searches real source, copies pointer/value and exports complete JSON", async () => {
   const copies = [], env = harness({ navigator: { clipboard: { async writeText(text) { copies.push(text); } } } }); env.mount("json-viewer");
   env.field("source", '{"a/b":{"~name":"Tiếng Việt"},"other":true}'); await env.click("json-tree");
@@ -140,6 +176,20 @@ test("JSON Viewer searches real source, copies pointer/value and exports complet
   assert.match(env.root.elements.get("data-ut-output").innerHTML, /a~1b\/~0name/); assert.doesNotMatch(env.root.elements.get("data-ut-output").innerHTML, /data-type="boolean"/);
   await env.click(null, { utJsonPath: "/a~1b/~0name" }); await env.click(null, { utJsonValue: "/a~1b/~0name" }); await env.click(null, { utJsonPath: "" });
   assert.deepEqual(copies, ["/a~1b/~0name", '"Tiếng Việt"', ""]); await env.click("export-json"); assert.equal(env.downloads[0].name, "data.json"); assert.equal(JSON.parse(await env.downloads[0].blob.text()).other, true); env.api.cleanup();
+});
+
+test("JSON formatter and viewer retain exact numeric lexemes with or without modern JSON APIs", async () => {
+  for (const legacyJSON of [false, true]) {
+    const copies = [], env = harness({ legacyJSON, navigator: { clipboard: { async writeText(text) { copies.push(text); } } } });
+    const source = '{"id":900719925474099312345,"decimal":1.2300e-4,"limit":1e999,"\\u0000key":"\\u0000x","text":"A  B 001"}';
+    env.mount("json-formatter"); env.field("source", source); await env.click("format-json");
+    assert.match(env.output(), /"id": 900719925474099312345/); assert.match(env.output(), /"decimal": 1\.2300e-4/);
+    await env.click("minify-json"); assert.equal(env.output(), source);
+    env.mount("json-viewer"); env.field("source", source); await env.click("json-tree");
+    assert.match(env.root.elements.get("data-ut-output").innerHTML, /data-type="number">number<\/span><code>900719925474099312345/);
+    await env.click(null, { utJsonValue: "/id" }); assert.deepEqual(copies, ["900719925474099312345"]);
+    await env.click("export-json"); assert.match(await env.downloads[0].blob.text(), /"limit": 1e999/); env.api.cleanup();
+  }
 });
 
 test("Markdown toolbar and HTML/Markdown export work without storing source implicitly", async () => {

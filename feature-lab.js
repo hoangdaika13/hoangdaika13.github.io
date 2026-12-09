@@ -88,6 +88,99 @@
     "System & UX": { label: "Hệ thống & Trải nghiệm", accent: "#ff8ece", icon: "◫" }
   });
 
+  const SEARCH_ALIASES = Object.freeze({
+    "global-search": "tìm toàn trang, tìm trang, tìm chức năng",
+    "command-palette": "bảng lệnh, mở nhanh, gọi lệnh",
+    "dark-light-auto": "chế độ tối, chủ đề sáng, tự đổi giao diện",
+    "theme-switcher": "màu giao diện, đổi màu, bảng màu",
+    "realtime-notifications": "thông báo trực tiếp, quyền thông báo",
+    "loading-skeleton": "khung tải, giả lập tải trang",
+    "page-progress": "tiến trình tải, thanh tiến độ",
+    "ai-chat-assistant": "hỏi ai, chat ai, trợ lý",
+    "voice-search": "tìm bằng giọng nói, tìm kiếm micro",
+    "speech-to-text": "chuyển giọng nói thành văn bản, chép âm thanh, phụ đề srt",
+    "text-to-speech": "đọc văn bản, tổng hợp giọng nói, chuyển văn bản thành giọng nói",
+    "history-manager": "lịch sử thao tác",
+    "favorite-manager": "quản lý yêu thích, sắp xếp ghim",
+    "export-data": "xuất dữ liệu, sao lưu, backup",
+    "import-data": "nhập dữ liệu, phục hồi bản sao lưu",
+    "pwa": "ứng dụng web, service worker",
+    "offline-mode": "không có mạng, ngoại tuyến",
+    "install-app": "cài ứng dụng, thêm màn hình chính",
+    "keyboard-shortcuts": "phím tắt, tổ hợp phím",
+    "settings-center": "trung tâm cài đặt, cấu hình công cụ",
+    "ai-prompt-library": "thư viện câu lệnh ai, mẫu prompt",
+    "ai-prompt-optimizer": "cải thiện câu lệnh ai, viết lại prompt",
+    "workspace-tabs": "tab tài liệu, nhiều tài liệu",
+    "drag-drop-dashboard": "bảng điều khiển kéo thả, bố cục widget",
+    "widget-marketplace": "kho tiện ích, cài widget",
+    "plugin-system": "tiện ích mở rộng, kiểm tra plugin",
+    "user-preferences-center": "tuỳ chọn người dùng, tuỳ chỉnh workspace",
+    "auto-save": "lưu tự động, khôi phục bản nháp",
+    "version-history": "so sánh phiên bản, mốc lưu, snapshot",
+    "file-explorer": "quản lý tệp, trình duyệt tập tin, thư mục",
+    "monaco-code-editor": "trình soạn mã, sửa code, viết mã",
+    "ai-image-prompt-generator": "câu lệnh tạo ảnh, prompt hình ảnh",
+    "ocr": "ảnh thành chữ, trích xuất chữ trong ảnh, đọc ảnh",
+    "markdown-editor": "soạn markdown, xem trước md",
+    "json-viewer": "xem cây json, tìm thuộc tính json",
+    "api-tester": "gửi http, thử api, đọc phản hồi",
+    "regex-playground": "kiểm tra regex, biểu thức chính quy, so khớp",
+    "code-viewer": "xem mã nguồn, tô sáng cú pháp",
+    "terminal-simulator": "mô phỏng dòng lệnh, console lệnh",
+    "git-cheat-sheet": "tra lệnh git, sổ tay git",
+    "github-integration": "tra kho github, xem repository",
+    "console-log-viewer": "xem nhật ký console",
+    "error-monitor": "theo dõi lỗi, bắt lỗi",
+    "dev-utilities": "chuyển csv sang json, xử lý bảng",
+    "text-compare": "so sánh văn bản, khác biệt, diff",
+    "json-formatter": "định dạng json, làm đẹp json, json lỗi, json minify",
+    "uuid-generator": "tạo uuid, mã định danh",
+    "hash-generator": "tính mã băm, kiểm tra checksum, sha256 sha512",
+    "base64-encoder": "mã hoá base64, giải mã base64",
+    "timestamp-converter": "đổi unix timestamp, chuyển thời gian, epoch",
+    "productivity-dashboard": "tổng quan năng suất, thống kê công việc",
+    "notes": "ghi chú, ghi nhớ, sổ tay",
+    "todo": "việc cần làm, danh sách nhiệm vụ, checklist",
+    "kanban": "bảng công việc, kéo thả nhiệm vụ",
+    "pomodoro": "đồng hồ học, hẹn giờ tập trung",
+    "stopwatch": "bấm giờ, tính thời gian, đồng hồ thể thao",
+    "countdown": "đếm ngược, bộ hẹn giờ",
+    "calendar": "lịch sự kiện, xuất ics",
+    "reminder": "lời nhắc, nhắc lịch",
+    "calculator": "máy tính, tính toán, cộng trừ nhân chia",
+    "unit-converter": "đổi đơn vị, đổi độ c sang độ f, đổi km",
+    "lorem-ipsum": "tạo văn bản mẫu, nội dung giả",
+    "password-toolkit": "tạo mật khẩu, mật khẩu ngẫu nhiên",
+    "clipboard-manager": "bộ nhớ tạm, quản lý nội dung sao chép",
+    "clipboard-history": "lịch sử nội dung đã sao chép",
+    "activity-timeline": "dòng thời gian hoạt động",
+    "recent-files": "tệp mới mở, tập tin gần đây",
+    "pinned-tools": "công cụ đã ghim",
+    "bookmark": "dấu trang, lưu liên kết",
+    "floating-quick-actions": "thao tác nhanh, nút nhanh",
+    "focus-mode": "chế độ tập trung, tránh xao nhãng",
+    "multi-language": "đa ngôn ngữ, kiểm tra bản dịch",
+    "language-switcher": "đổi ngôn ngữ, chọn tiếng việt",
+    "weather-widget": "thời tiết, nhiệt độ, dự báo",
+    "clock": "đồng hồ, giờ thế giới, múi giờ",
+    "system-status": "trạng thái hệ thống, thông tin trình duyệt",
+    "network-speed": "đo tốc độ mạng, kiểm tra kết nối",
+    "fps-monitor": "đo khung hình, frame time",
+    "memory-usage": "bộ nhớ trình duyệt, javascript heap",
+    "storage-usage": "dung lượng lưu trữ, bộ nhớ web, quota",
+    "analytics-dashboard": "thống kê sử dụng công cụ",
+    "notification-center": "trung tâm thông báo",
+    "smart-search": "tìm kiếm thông minh, tìm trong workspace",
+    "context-menu": "menu chuột phải, trình đơn ngữ cảnh",
+    "floating-toolbar": "thanh công cụ nổi",
+    "qr-scanner": "quét mã qr, đọc qr từ ảnh, qr scanner"
+  });
+
+  const COLLECTIONS = Object.freeze({ all: "Tất cả", pinned: "Đã ghim", favorites: "Yêu thích", recent: "Dùng gần đây" });
+  let catalogSession = null;
+  let focusNextStudio = null;
+
   function normalizeCatalogView(value) {
     const allowed = { group: ["all", ...Object.keys(GROUPS)], collection: ["all", "favorites", "pinned", "recent"], runtime: ["all", "browser", "server", "ai", "integration"], sort: ["registry", "name", "recent", "pinned"] };
     return Object.fromEntries(Object.entries(allowed).map(([field, values]) => [field, values.includes(value?.[field]) ? value[field] : values[0]]));
@@ -95,10 +188,16 @@
   const searchText = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
   function filterCatalog(catalog, view, preferences = {}, query = "") {
     view = normalizeCatalogView(view);
-    const needle = searchText(String(query).slice(0, 160)).trim();
+    const words = searchText(String(query).slice(0, 160)).trim().split(/\s+/).filter(Boolean);
     const positions = new Map(catalog.map((tool, index) => [tool.id, index]));
     const rank = (collection, id) => { const index = (Array.isArray(preferences[collection]) ? preferences[collection] : []).indexOf(id); return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
-    const tools = catalog.filter(tool => (view.group === "all" || tool.group === view.group) && (view.runtime === "all" || tool.runtime === view.runtime) && (view.collection === "all" || Array.isArray(preferences[view.collection]) && preferences[view.collection].includes(tool.id)) && (!needle || searchText(`${tool.name} ${tool.description || ""} ${GROUP_META[tool.group]?.label || tool.group} ${runtimeLabels[tool.runtime] || tool.runtime}`).includes(needle)));
+    const tools = catalog.filter(tool => {
+      if (view.group !== "all" && view.group !== tool.group) return false;
+      if (view.runtime !== "all" && view.runtime !== tool.runtime) return false;
+      if (view.collection !== "all" && !preferences[view.collection]?.includes?.(tool.id)) return false;
+      const labels = searchText(`${tool.name} ${tool.id.replace(/-/g, " ")} ${tool.description || ""} ${SEARCH_ALIASES[tool.id] || ""} ${GROUP_META[tool.group]?.label || tool.group} ${runtimeLabels[tool.runtime] || tool.runtime}`);
+      return words.every(word => labels.includes(word));
+    });
     return tools.sort((left, right) => {
       if (view.sort === "name") return left.name.localeCompare(right.name, "vi", { numeric: true, sensitivity: "base" }) || positions.get(left.id) - positions.get(right.id);
       if (["recent", "pinned"].includes(view.sort)) return rank(view.sort, left.id) - rank(view.sort, right.id) || positions.get(left.id) - positions.get(right.id);
@@ -179,7 +278,7 @@
     lifecycle.cleanup?.();
     lifecycle.cleanup = null;
     work.setAttribute("aria-busy", "true");
-    work.innerHTML = `<section class="feature-tool-loading"><i></i><strong>Đang mở ${esc(tool.name)}...</strong></section>`;
+    work.innerHTML = `<section class="feature-tool-loading" role="status"><i aria-hidden="true"></i><strong>Đang mở ${esc(tool.name)}…</strong></section>`;
     const runtime = await getRuntime().catch(() => null);
     if (lifecycle.disposed || revision !== lifecycle.revision) return;
     const suite = suiteFor(tool);
@@ -220,9 +319,9 @@
     return Object.keys(GROUPS).map((group) => {
       const items = catalog.filter((tool) => tool.group === group);
       return `<section class="feature-lab__group" data-lab-group="${esc(group)}">
-        <h3 style="--lab-accent:${GROUP_META[group].accent}"><span>${esc(GROUP_META[group].label)}</span><b>${items.length}</b></h3>
-        <div class="feature-lab__grid">${items.map((tool) => `<button class="feature-lab__item ${tool.id === activeId ? "active" : ""}" type="button" data-lab-feature="${esc(tool.id)}" data-lab-search-value="${esc(`${tool.name} ${tool.description} ${tool.runtime}`.toLowerCase())}" aria-current="${tool.id === activeId ? "page" : "false"}">
-          <i aria-hidden="true">${esc(tool.icon)}</i><b>${esc(tool.name)}</b><span>${esc(runtimeLabels[tool.runtime] || "Cục bộ")}</span>
+        <h3 style="--lab-group-accent:${GROUP_META[group].accent}"><span>${esc(GROUP_META[group].label)}</span><b data-lab-group-count>${items.length}</b></h3>
+        <div class="feature-lab__grid">${items.map((tool) => `<button class="feature-lab__item ${tool.id === activeId ? "active" : ""}" type="button" data-lab-feature="${esc(tool.id)}" aria-current="${tool.id === activeId ? "page" : "false"}">
+          <i aria-hidden="true" style="--lab-group-accent:${tool.accent}">${esc(tool.icon)}</i><b>${esc(tool.name)}</b><span>${esc(runtimeLabels[tool.runtime] || "Cục bộ")}</span><span class="feature-lab__flags" data-lab-flags></span>
         </button>`).join("")}</div>
       </section>`;
     }).join("");
@@ -245,23 +344,35 @@
     const cleanIds = values => Array.isArray(values) ? [...new Set(values.filter(id => validIds.has(id)))].slice(0, 86) : [];
     const preferences = { favorites: cleanIds(saved.favorites), pinned: cleanIds(saved.pinned), recent: cleanIds(saved.recent).slice(0, 12) };
     const savedView = normalizeCatalogView(global.HHAllToolState?.readJSON(VIEW_KEY, {}, owner));
-    host.innerHTML = `<section class="feature-lab feature-lab--route" data-lab-route>
+    const restored = catalogSession?.owner === owner ? catalogSession : null;
+    host.innerHTML = `<section class="feature-lab feature-lab--route" data-lab-route aria-label="All Tool">
       <div class="feature-lab__panel">
         <header class="feature-lab__head">
-          <div><small>ALL TOOL · COSMIC TOOLKIT</small><h2>${catalog.length} công cụ · workspace riêng</h2></div>
-          <label class="feature-lab__search"><span aria-hidden="true">⌕</span><input type="search" data-lab-search aria-label="Tìm công cụ" placeholder="Tìm công cụ hoặc tác vụ…" autocomplete="off" maxlength="160"></label>
+          <label class="feature-lab__search"><span aria-hidden="true">⌕</span><input type="search" data-lab-search aria-label="Tìm công cụ" placeholder="Tìm theo tên hoặc việc cần làm…" autocomplete="off" maxlength="160"></label>
           <button type="button" data-lab-toggle aria-controls="all-tool-catalog" aria-expanded="true">Danh mục</button>
           <button type="button" data-app-route="/platform">Trang chủ</button>
         </header>
+        <div class="feature-lab__collections" aria-label="Bộ sưu tập công cụ" role="group">
+          ${Object.entries(COLLECTIONS).map(([id, label]) => `<button type="button" data-lab-collection-button="${id}" aria-pressed="false">${esc(label)} <span data-lab-collection-count aria-hidden="true"></span></button>`).join("")}
+        </div>
         <div class="feature-lab__body">
           <nav class="feature-lab__catalog" id="all-tool-catalog" aria-label="Danh sách công cụ">
-            <div class="feature-lab__filters"><label>Nhóm<select data-lab-group-filter><option value="all">Toàn bộ nhóm</option>${Object.entries(GROUP_META).map(([id, meta]) => `<option value="${esc(id)}">${esc(meta.label)}</option>`).join("")}</select></label><label>Bộ sưu tập<select data-lab-collection><option value="all">Tất cả</option><option value="favorites">Yêu thích</option><option value="pinned">Đã ghim</option><option value="recent">Gần đây</option></select></label><label>Engine công cụ<select data-lab-runtime-filter><option value="all">Tất cả engine</option>${Object.entries(runtimeLabels).filter(([id]) => id !== "legacy").map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("")}</select></label><label>Sắp xếp trong nhóm<select data-lab-sort><option value="registry">Thứ tự mặc định</option><option value="name">Tên A–Z</option><option value="recent">Dùng gần đây trước</option><option value="pinned">Đã ghim trước</option></select></label><button type="button" data-lab-reset-filters>Xóa bộ lọc</button></div>
-            <p class="feature-lab__count" data-lab-count role="status"></p>
-            <div data-lab-quick class="feature-lab__quick"></div>
-            ${catalogMarkup(initialTool.id)}
-            <p class="feature-lab__empty" data-lab-empty hidden>Không có công cụ phù hợp. Hãy đổi bộ lọc hoặc từ khóa.</p>
+            <div class="feature-lab__filters">
+              <label>Nhóm chức năng<select data-lab-group-filter><option value="all">Toàn bộ nhóm</option>${Object.entries(GROUP_META).map(([id, meta]) => `<option value="${esc(id)}">${esc(meta.label)}</option>`).join("")}</select></label>
+              <details class="feature-lab__advanced">
+                <summary>Lọc và sắp xếp</summary>
+                <label>Bộ sưu tập<select data-lab-collection>${Object.entries(COLLECTIONS).map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join("")}</select></label>
+                <label>Cách chạy<select data-lab-runtime-filter><option value="all">Mọi công cụ</option>${Object.entries(runtimeLabels).filter(([id]) => id !== "legacy").map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("")}</select></label>
+                <label>Sắp xếp trong nhóm<select data-lab-sort><option value="registry">Thứ tự mặc định</option><option value="name">Tên A–Z</option><option value="recent">Dùng gần đây trước</option><option value="pinned">Đã ghim trước</option></select></label>
+              </details>
+            </div>
+            <div class="feature-lab__results-head"><p class="feature-lab__count" data-lab-count role="status"></p><button type="button" data-lab-reset-filters hidden>Xóa bộ lọc</button></div>
+            <div data-lab-results class="feature-lab__results">
+              ${catalogMarkup(initialTool.id)}
+              <p class="feature-lab__empty" data-lab-empty hidden></p>
+            </div>
           </nav>
-          <section class="feature-lab__studio"><div class="feature-lab__context"><div><span data-lab-context></span><p data-lab-description></p></div><div><button type="button" data-lab-favorite aria-pressed="false">☆ Yêu thích</button><button type="button" data-lab-pin aria-pressed="false">◇ Ghim</button></div></div><p class="feature-lab__notice" data-lab-notice role="status">Dữ liệu All Tool riêng trên thiết bị này; không tự đọc dữ liệu của workspace khác.</p><div class="feature-lab__work" data-lab-work tabindex="-1" aria-label="Workspace công cụ"></div></section>
+          <section class="feature-lab__studio"><div class="feature-lab__context"><div><span data-lab-context></span><p data-lab-description></p></div><div><button type="button" data-lab-favorite aria-pressed="false">☆ Yêu thích</button><button type="button" data-lab-pin aria-pressed="false">◇ Ghim</button></div></div><p class="feature-lab__notice" data-lab-notice role="status" hidden></p><div class="feature-lab__work" data-lab-work tabindex="-1" aria-label="Workspace công cụ"></div></section>
         </div>
       </div>
     </section>`;
@@ -269,14 +380,19 @@
     const root = host.querySelector("[data-lab-route]");
     for (const [field, selector] of Object.entries({ group: "[data-lab-group-filter]", collection: "[data-lab-collection]", runtime: "[data-lab-runtime-filter]", sort: "[data-lab-sort]" })) root.querySelector(selector).value = savedView[field];
     const work = root.querySelector("[data-lab-work]");
+    const search = root.querySelector("[data-lab-search]");
+    const results = root.querySelector("[data-lab-results]");
+    const notice = root.querySelector("[data-lab-notice]");
+    search.value = restored?.query || "";
+    const setNotice = text => { notice.textContent = text; notice.hidden = !text; };
     let currentTool = initialTool;
     let appearanceTimer = 0;
     const colorMedia = global.matchMedia?.("(prefers-color-scheme: dark)");
     function refreshAppearance() {
       if (lifecycle.disposed || owner !== (global.HHAllToolState?.accountScope() || "guest")) return;
-      const config = global.HHAllToolState?.readJSON("hh.all-tools.appearance.v1", null, owner);
-      if (!config || typeof config !== "object" || Array.isArray(config)) return;
-      let mode = config.mode;
+      const savedTheme = global.HHAllToolState?.readJSON("hh.all-tools.appearance.v1", null, owner);
+      const config = savedTheme && typeof savedTheme === "object" && !Array.isArray(savedTheme) ? savedTheme : {};
+      let mode = config.mode || "system";
       if (mode === "system") mode = colorMedia?.matches ? "dark" : "light";
       if (mode === "schedule") {
         const minutes = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || "") ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
@@ -308,21 +424,25 @@
     }
     const persist = () => {
       try { writeState(preferences, owner); }
-      catch (error) { root.querySelector("[data-lab-notice]").textContent = `Chưa lưu được tùy chọn: ${error.message}`; }
+      catch (error) { setNotice(`Chưa lưu được tùy chọn: ${error.message}`); }
     };
     const viewFromControls = () => normalizeCatalogView({ group: root.querySelector("[data-lab-group-filter]").value, collection: root.querySelector("[data-lab-collection]").value, runtime: root.querySelector("[data-lab-runtime-filter]").value, sort: root.querySelector("[data-lab-sort]").value });
     const persistView = () => {
       try { global.HHAllToolState?.writeJSON(VIEW_KEY, viewFromControls(), owner); }
-      catch (error) { root.querySelector("[data-lab-notice]").textContent = `Bộ lọc đang dùng nhưng chưa lưu được: ${error.message}`; }
+      catch (error) { setNotice(`Bộ lọc đang dùng nhưng chưa lưu được: ${error.message}`); }
     };
     const filter = () => {
-      const view = viewFromControls(), query = root.querySelector("[data-lab-search]").value;
+      const view = viewFromControls(), query = search.value;
       const matches = filterCatalog(catalog, view, preferences, query), visible = new Set(matches.map(tool => tool.id));
       const focused = document.activeElement?.matches?.("[data-lab-feature]") ? document.activeElement : null;
       const buttons = new Map();
       root.querySelectorAll("[data-lab-feature]").forEach(button => {
         buttons.set(button.dataset.labFeature, button);
         button.hidden = !visible.has(button.dataset.labFeature);
+        const flags = [];
+        if (preferences.pinned.includes(button.dataset.labFeature)) flags.push("Đã ghim");
+        if (preferences.favorites.includes(button.dataset.labFeature)) flags.push("Yêu thích");
+        button.querySelector("[data-lab-flags]").textContent = flags.join(" · ");
       });
       const ordered = filterCatalog(catalog, { ...view, group: "all", runtime: "all" }, preferences);
       for (const group of Object.keys(GROUPS)) {
@@ -331,16 +451,37 @@
         if (parent && !rows.every((button, index) => parent.children[index] === button)) rows.forEach(button => parent.appendChild(button));
       }
       if (focused && !focused.hidden && document.activeElement !== focused) focused.focus({ preventScroll: true });
-      root.querySelectorAll("[data-lab-group]").forEach(groupNode => { groupNode.hidden = !groupNode.querySelector("[data-lab-feature]:not([hidden])"); });
+      root.querySelectorAll("[data-lab-group]").forEach(groupNode => {
+        const count = groupNode.querySelectorAll("[data-lab-feature]:not([hidden])").length;
+        groupNode.hidden = count === 0;
+        groupNode.querySelector("[data-lab-group-count]").textContent = count;
+      });
       root.querySelector("[data-lab-count]").textContent = `${matches.length} / ${catalog.length} công cụ`;
-      root.querySelector("[data-lab-empty]").hidden = matches.length !== 0;
-      root.querySelector("[data-lab-quick]").innerHTML = preferences.pinned.slice(0, 6).map(id => `<button type="button" data-lab-open="${esc(id)}">◇ ${esc(catalog.find(item => item.id === id).name)}</button>`).join("");
+      const empty = root.querySelector("[data-lab-empty]");
+      empty.hidden = matches.length !== 0;
+      if (!matches.length) {
+        const emptyCollections = { pinned: "Chưa có công cụ được ghim.", favorites: "Chưa có công cụ yêu thích.", recent: "Chưa có công cụ dùng gần đây." };
+        empty.textContent = view.collection !== "all" && !preferences[view.collection].length ? emptyCollections[view.collection] : "Không tìm thấy công cụ. Thử từ khác hoặc xóa bộ lọc.";
+      }
+      root.querySelector("[data-lab-reset-filters]").hidden = !query.trim() && Object.entries(normalizeCatalogView()).every(([key, value]) => view[key] === value);
+      root.querySelectorAll("[data-lab-collection-button]").forEach(button => {
+        const collection = button.dataset.labCollectionButton;
+        button.setAttribute("aria-pressed", String(collection === view.collection));
+        button.querySelector("[data-lab-collection-count]").textContent = collection === "all" ? catalog.length : preferences[collection].length;
+      });
       root.querySelector("[data-lab-favorite]").setAttribute("aria-pressed", String(preferences.favorites.includes(currentTool.id)));
       root.querySelector("[data-lab-pin]").setAttribute("aria-pressed", String(preferences.pinned.includes(currentTool.id)));
     };
+    const rememberCatalog = () => {
+      if (owner !== (global.HHAllToolState?.accountScope() || "guest")) return;
+      const scrollTop = root.dataset.catalogCollapsed === "true" ? catalogSession?.scrollTop || 0 : results.scrollTop;
+      catalogSession = { owner, query: search.value, scrollTop };
+    };
     const toggleCatalog = expanded => {
+      if (!expanded && root.dataset.catalogCollapsed !== "true") rememberCatalog();
       root.dataset.catalogCollapsed = String(!expanded);
       root.querySelector("[data-lab-toggle]").setAttribute("aria-expanded", String(expanded));
+      if (expanded && catalogSession?.owner === owner) results.scrollTop = catalogSession.scrollTop;
     };
     const syncCatalog = () => {
       if (lifecycle.disposed || owner !== (global.HHAllToolState?.accountScope() || "guest")) return;
@@ -358,15 +499,17 @@
     };
     const select = (value, navigate = false) => {
       const next = getTool(value);
-      if (!next) { root.querySelector("[data-lab-notice]").textContent = "Đường dẫn tool không hợp lệ; hãy chọn từ danh mục."; return; }
-      if (navigate && typeof options.onNavigate === "function" && next.id !== currentTool.id) {
+      if (!next) { setNotice("Đường dẫn công cụ không hợp lệ. Hãy chọn từ danh mục."); return; }
+      setNotice("");
+      if (navigate && typeof options.onNavigate === "function" && (next.id !== currentTool.id || options.catalogue)) {
         options.onNavigate(next.id);
         return;
       }
       currentTool = next;
       root.dataset.activeTool = next.id;
       root.style.setProperty("--lab-accent", next.accent);
-      root.querySelector("[data-lab-context]").textContent = `${GROUP_META[next.group].label} / ${next.name}`;
+      root.querySelector("[data-lab-context]").textContent = GROUP_META[next.group].label;
+      work.setAttribute("aria-label", next.name);
       root.querySelector("[data-lab-description]").textContent = next.description.startsWith("Workspace riêng cho") ? "" : next.description;
       preferences.recent = [next.id, ...preferences.recent.filter(id => id !== next.id)].slice(0, 12);
       persist(); filter();
@@ -376,20 +519,31 @@
         button.setAttribute("aria-current", selected ? "page" : "false");
       });
       render();
-      if (global.matchMedia?.("(max-width: 760px)").matches) toggleCatalog(false);
+      if (global.matchMedia?.("(max-width: 760px)").matches && !(options.catalogue && !navigate)) toggleCatalog(false);
+      if (focusNextStudio === next.id) {
+        focusNextStudio = null;
+        work.focus({ preventScroll: true });
+      }
     };
 
     const onClick = (event) => {
       const feature = event.target.closest("[data-lab-feature]");
-      if (feature) { event.preventDefault(); select(feature.dataset.labFeature, true); return; }
-      const quick = event.target.closest("[data-lab-open]");
-      if (quick) { select(quick.dataset.labOpen, true); return; }
+      if (feature) {
+        if (event.detail === 0) focusNextStudio = feature.dataset.labFeature;
+        select(feature.dataset.labFeature, true);
+        return;
+      }
+      const collectionButton = event.target.closest("[data-lab-collection-button]");
+      if (collectionButton) {
+        root.querySelector("[data-lab-collection]").value = collectionButton.dataset.labCollectionButton;
+        persistView(); toggleCatalog(true); filter(); results.scrollTop = 0; return;
+      }
       if (event.target.closest("[data-lab-retry]")) { render(); return; }
       if (event.target.closest("[data-lab-reset-filters]")) {
-        root.querySelector("[data-lab-search]").value = "";
+        search.value = "";
         for (const selector of ["[data-lab-group-filter]", "[data-lab-collection]", "[data-lab-runtime-filter]"]) root.querySelector(selector).value = "all";
         root.querySelector("[data-lab-sort]").value = "registry";
-        persistView(); filter(); return;
+        persistView(); filter(); results.scrollTop = 0; search.focus(); return;
       }
       if (event.target.closest("[data-lab-toggle]")) { toggleCatalog(root.dataset.catalogCollapsed === "true"); return; }
       for (const [selector, collection] of [["[data-lab-favorite]", "favorites"], ["[data-lab-pin]", "pinned"]]) {
@@ -401,10 +555,16 @@
     };
     const onInput = (event) => {
       if (!event.target.matches("[data-lab-search]")) return;
-      toggleCatalog(true); filter();
+      toggleCatalog(true); filter(); results.scrollTop = 0;
     };
     const onChange = event => { if (event.target.matches("[data-lab-group-filter],[data-lab-collection],[data-lab-runtime-filter],[data-lab-sort]")) { persistView(); filter(); } };
     const onKey = event => {
+      if (event.target === search && !event.isComposing && ["Enter", "ArrowDown"].includes(event.key)) {
+        toggleCatalog(true);
+        const first = results.querySelector("[data-lab-feature]:not([hidden])");
+        if (first) { event.preventDefault(); if (event.key === "Enter") first.click(); else first.focus(); }
+        return;
+      }
       if (!event.target.matches("[data-lab-feature]")) return;
       const buttons = [...root.querySelectorAll("[data-lab-feature]:not([hidden])")];
       const index = buttons.indexOf(event.target);
@@ -418,9 +578,10 @@
     colorMedia?.addEventListener?.("change", refreshAppearance);
     syncAppearanceTimer();
     select(initialTool.id);
-    if (options.toolId && !getTool(options.toolId)) root.querySelector("[data-lab-notice]").textContent = "Tool trong đường dẫn không tồn tại. Danh mục vẫn có thể sử dụng.";
+    if (restored) results.scrollTop = restored.scrollTop;
+    if (options.toolId && !getTool(options.toolId)) setNotice("Công cụ trong đường dẫn không tồn tại. Bạn vẫn có thể dùng danh mục.");
     const observer = typeof MutationObserver === "function" ? new MutationObserver(() => { if (!host.isConnected) instance.cleanup(); }) : null;
-    const onAuth = () => { instance.cleanup(); if (host.isConnected) mount(host, { ...options, toolId: currentTool.id }); };
+    const onAuth = () => { catalogSession = null; instance.cleanup(); if (host.isConnected) mount(host, { ...options, toolId: currentTool.id }); };
     const onExternalAccount = () => {
       instance.cleanup();
       if (!host.isConnected) return;
@@ -428,6 +589,7 @@
     };
     const instance = { root, select, ready: () => lifecycle.queue, cleanup: () => {
       if (lifecycle.disposed) return;
+      rememberCatalog();
       lifecycle.disposed = true; lifecycle.revision++; lifecycle.cleanup?.(); lifecycle.cleanup = null;
       clearInterval(appearanceTimer); global.removeEventListener("hh:alltools-appearance-change", syncAppearanceTimer); document.removeEventListener("visibilitychange", syncAppearanceTimer); colorMedia?.removeEventListener?.("change", refreshAppearance);
       global.removeEventListener("hh:alltools-catalog-change", syncCatalog);

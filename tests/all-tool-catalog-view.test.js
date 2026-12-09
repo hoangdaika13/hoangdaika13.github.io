@@ -26,6 +26,14 @@ test("catalog combines engine, group, collection and Vietnamese accent-insensiti
   assert.equal(api.filterCatalog(catalog, { collection: "recent" }, {}, "").length, 0);
   assert.equal(api.filterCatalog(catalog, { group: "Developer" }, {}, "missing").length, 0);
 });
+test("catalog finds actions in Vietnamese, with diacritics and out-of-order keywords", () => {
+  const api = load(), catalog = api.catalog();
+  const ids = query => plain(api.filterCatalog(catalog, {}, {}, query)).map(row => row.id);
+  assert.ok(ids("Định dạng JSON").includes("json-formatter"));
+  assert.ok(ids("qr quet ma").includes("qr-scanner"));
+  assert.ok(ids("trich xuat chu anh").includes("ocr"));
+});
+
 test("catalog orders actual recent/pinned ids and stable names without mutating source or inventing counts", () => {
   const api = load(), catalog = [{ id: "b", name: "Beta", group: "Developer", runtime: "browser" }, { id: "a", name: "Alpha", group: "Developer", runtime: "browser" }, { id: "c", name: "Charlie", group: "Developer", runtime: "browser" }];
   assert.deepEqual(plain(api.filterCatalog(catalog, { sort: "name" }).map(row => row.id)), ["a", "b", "c"]);

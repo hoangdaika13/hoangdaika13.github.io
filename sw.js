@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1104";
+const CACHE = "hh-identity-portal-v1105";
+// Previous release: hh-identity-portal-v1104; ./script.js?v=308; ./performance-loader.js?v=757.
 // Previous release: hh-identity-portal-v1103.
 // Previous release: hh-identity-portal-v1102.
 // Previous release: hh-identity-portal-v1101.
@@ -390,10 +391,10 @@ const RUNTIME_ASSETS = [
   "./dev-regex-database.css?v=1",
   "./dev-code-git.css?v=1",
   "./dev-diagnostics-ai.css?v=1",
-  "./feature-lab.css?v=8",
-  "./platform-tools.css?v=5",
-  "./tool-workspace-pro.css?v=5",
-  "./utility-lab-tools.css?v=13",
+  "./feature-lab.css?v=9",
+  "./platform-tools.css?v=6",
+  "./tool-workspace-pro.css?v=6",
+  "./utility-lab-tools.css?v=14",
   "./media-design-pro.css?v=1",
   "./media-design-page.css?v=22",
   "./media-cosmos.css?v=3",
@@ -440,7 +441,7 @@ const RUNTIME_ASSETS = [
   "./settings-studio.css?v=7",
   "./settings-studio.js?v=9",
   "./vendor/pdf-lib.min.js?v=1.17.1",
-  "./script.js?v=308",
+  "./script.js?v=309",
   "./graphic-design-project-context.js?v=1",
   "./graphic-design-capabilities.js?v=2",
   "./vendor/polygon-clipping-0.15.7.umd.min.js?v=0.15.7",
@@ -894,11 +895,12 @@ const RUNTIME_ASSETS = [
   "./all-tool-state.js?v=2",
   "./tool-manifests.js?v=2",
   "./tool-runtime.js?v=2",
-  "./feature-lab.js?v=10",
-  "./platform-tools.js?v=5",
-  "./tool-workspace-pro.js?v=5",
-  "./utility-lab-tools.js?v=14",
+  "./feature-lab.js?v=11",
+  "./platform-tools.js?v=6",
+  "./tool-workspace-pro.js?v=6",
+  "./utility-lab-tools.js?v=15",
   "./feature-engines.js?v=2",
+  "./dinh-dang-json/app.mjs?v=1",
   "./hh-school-curriculum.js?v=4",
   "./hh-school-workspace.css?v=3",
   "./hh-school-assessments.js?v=1",
@@ -1067,12 +1069,12 @@ const CORE = [
   "./config.js?v=10",
   "./platform-orchestrator.js?v=2",
   "./platform-module-bridge.js?v=2",
-  "./performance-loader.js?v=757",
+  "./performance-loader.js?v=758",
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",
   "./auth-platform.js?v=27",
-  "./script.js?v=308"
+  "./script.js?v=309"
 ];
 // Canvas Lite and the simulation/data kernels are a bounded offline install.
 // Babylon/vendor and actual owner-supplied cinematic pack bytes remain runtime

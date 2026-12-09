@@ -28,7 +28,7 @@ function hostDouble() {
   Object.defineProperty(host, "innerHTML", { set(html) {
     this.inputs.clear(); this.nodes.clear();
     parseInputs(this, html);
-    for (const attr of ["data-tool-state", "data-tool-notice", "data-tool-output", "data-tool-tabs", "data-tool-save-state", "data-tool-editor", "data-tool-editor-status", "data-tool-list", "data-tool-variables", "data-tool-prompt-state", "data-tool-code-problems", "data-tool-code-documents", "data-tool-code-meta", "data-tool-code-save-state", "data-tool-speech-capability", "data-tool-paid-consent", "data-tool-tts-preview", "data-tool-file-state", "data-tool-subtitle-origin", "data-tool-subtitle-validation", "data-tool-subtitle-cues", "data-tool-version-context", "data-tool-version-selection", "data-tool-version-page"]) {
+    for (const attr of ["data-tool-state", "data-tool-notice", "data-tool-output", "data-tool-tabs", "data-tool-save-state", "data-tool-editor", "data-tool-monaco-surface", "data-tool-editor-status", "data-tool-list", "data-tool-variables", "data-tool-prompt-state", "data-tool-code-problems", "data-tool-code-documents", "data-tool-code-meta", "data-tool-code-save-state", "data-tool-speech-capability", "data-tool-paid-consent", "data-tool-tts-preview", "data-tool-file-state", "data-tool-subtitle-origin", "data-tool-subtitle-validation", "data-tool-subtitle-cues", "data-tool-version-context", "data-tool-version-selection", "data-tool-version-page"]) {
       if (html.includes(attr)) this.nodes.set(`[${attr}]`, { dataset: { toolState: "idle" }, textContent: attr === "data-tool-output" ? "Chưa có kết quả." : "", innerHTML: "", className: "", checked: false, querySelectorAll: () => [], pause() {}, load() {}, removeAttribute() {} });
     }
     if (html.includes("data-tool-preview")) {
@@ -249,6 +249,45 @@ test("Monaco editor and diff avoid cancellable occurrence delays and dispose eac
     host.nodes.set("[data-tool-code-diff]", { hidden: true, innerHTML: "", querySelector: () => ({}) }); await click(host, "monaco-code-editor", "diff-code"); assert.equal(editors[1].options.occurrencesHighlight, "off"); assert.equal(editors[1].model.original.content, "const saved = 1;"); assert.equal(editors[1].model.modified.content, "const edited = 2;");
     mounted.cleanup(); await tick(); assert.ok(editors.every(editor => editor.disposed === 1)); assert.ok(models.every(model => model.disposed === 1)); assert.ok(listeners.every(listener => listener.disposed === 1));
   } finally { mounted?.cleanup(); globalThis.monaco = originalMonaco; await tick(); }
+});
+
+test("native editor formats JSON without changing exact numbers, escapes, key order or repeated names", async () => {
+  const host = hostDouble(), mounted = api.mount(host, { toolId: "monaco-code-editor", currentUser: { id: "code-json-exact" } });
+  try {
+    await mounted.ready;
+    inputCode(host, "language", "json");
+    inputCode(host, "code", String.raw`{"id":900719925474099312345,"10":1e+900,"2":-0,"id":"\u0061"}`);
+    await click(host, "monaco-code-editor", "format-code");
+    assert.equal(host.inputs.get("code").value, ["{", '  "id": 900719925474099312345,', '  "10": 1e+900,', '  "2": -0,', String.raw`  "id": "\u0061"`, "}"].join("\n"));
+    inputCode(host, "code", '{"id":}');
+    await click(host, "monaco-code-editor", "format-code");
+    assert.equal(host.inputs.get("code").value, '{"id":}');
+    assert.match(host.nodes.get("[data-tool-notice]").textContent, /JSON chưa hợp lệ/);
+  } finally { mounted.cleanup(); await tick(); }
+});
+
+test("native editor survives a Monaco initialization error and disposes the failed model", async () => {
+  const original = globalThis.monaco;
+  let disposed = 0;
+  globalThis.monaco = { languages: {}, editor: {
+    createModel() { return { dispose() { disposed += 1; } }; },
+    create() { throw new Error("Cannot initialize editor"); }
+  } };
+  const host = hostDouble();
+  let mounted;
+  try {
+    mounted = api.mount(host, { toolId: "monaco-code-editor", currentUser: { id: "code-engine-failure" } });
+    await mounted.ready;
+    assert.equal(host.inputs.get("code").hidden, false);
+    assert.equal(host.nodes.get("[data-tool-monaco-surface]").hidden, true);
+    assert.equal(disposed, 1);
+    inputCode(host, "code", "const saved = 1;");
+    await click(host, "monaco-code-editor", "save-code");
+    assert.equal((await api.storage.get("records", host.dataset.codeDocument, "account:code-engine-failure")).content, "const saved = 1;");
+    mounted.cleanup();
+    mounted = null;
+    assert.equal(disposed, 1);
+  } finally { mounted?.cleanup(); globalThis.monaco = original; }
 });
 
 test("speech adapters require each explicit consent, make one request and never autoplay WAV", async () => {

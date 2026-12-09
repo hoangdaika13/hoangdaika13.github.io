@@ -7,6 +7,7 @@
     system: ["Multi-language", "Language Switcher", "Weather Widget", "Clock", "System Status", "Network Speed", "Memory Usage", "Storage Usage", "Analytics Dashboard", "Notification Center", "Smart Search", "Context Menu", "Floating Toolbar", "QR Scanner"]
   });
   const slug = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const searchText = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLocaleLowerCase("vi");
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const manifests = Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => Object.freeze({ id: slug(name), name, group, runtime: "browser", offline: !["API Tester", "GitHub Integration", "Weather Widget"].includes(name) })));
   const byId = new Map(manifests.map((item) => [item.id, item]));
@@ -23,8 +24,26 @@
   const storeKey = () => `${STORE_KEY}.${runtime.scope || accountScope()}`;
   const guardScope = () => { if (runtime.scope && runtime.scope !== accountScope()) throw new Error("Tài khoản đã thay đổi. Mở lại công cụ để dùng dữ liệu của tài khoản hiện tại."); };
   // The old unscoped v1 store is intentionally retained but never attributed to a user.
-  const readStore = () => { guardScope(); try { const data = JSON.parse(localStorage.getItem(storeKey()) || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data : {}; } catch { return {}; } };
-  const writeStore = (data) => { guardScope(); try { localStorage.setItem(storeKey(), JSON.stringify(data)); } catch { throw new Error("Không lưu được trên thiết bị. Dữ liệu đang nhập vẫn còn; hãy xuất bản sao hoặc giải phóng dung lượng."); } };
+  function parseStore(raw) {
+    const data = JSON.parse(raw ?? "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Kho dữ liệu phải là một object JSON.");
+    return data;
+  }
+  const readStore = () => { guardScope(); try { return parseStore(localStorage.getItem(storeKey())); } catch { return {}; } };
+  function writeStore(data) {
+    guardScope();
+    try { parseStore(localStorage.getItem(storeKey())); }
+    catch { throw new Error("Không lưu được vì kho dữ liệu hiện tại không đọc được. Bản gốc được giữ nguyên. Dùng Xuất dữ liệu ở Bảng năng suất để lưu bản sao."); }
+    try { localStorage.setItem(storeKey(), JSON.stringify(data)); }
+    catch { throw new Error("Không lưu được trên thiết bị. Dữ liệu đang nhập vẫn còn; hãy xuất bản sao hoặc giải phóng dung lượng."); }
+  }
+  function exportUtilityStore(root) {
+    const raw = localStorage.getItem(storeKey());
+    let data;
+    try { data = parseStore(raw); }
+    catch { download("hh-productivity.raw.txt", raw); setOutput(root, "Đã xuất bản sao thô của kho dữ liệu đang lỗi."); return; }
+    download("hh-productivity.json", JSON.stringify(data, null, 2), "application/json");
+  }
   const rows = (key) => Array.isArray(readStore()[key]) ? readStore()[key] : [];
   const saveRows = (key, value) => { const store = readStore(); store[key] = value.slice(0, 250); writeStore(store); };
   const uid = () => global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -32,7 +51,11 @@
   const value = (root, name) => root.querySelector(`[name="${name}"]`)?.value || "";
   const setOutput = (root, content, state = "success") => { const output = root.querySelector("[data-ut-output]"); if (output) output.textContent = String(content ?? ""); const status = root.querySelector("[data-ut-status]"); if (status) { status.textContent = state === "error" ? String(content || "Có lỗi").split("\n")[0].slice(0, 220) : state === "running" ? "Đang chạy" : "Hoàn thành"; status.dataset.state = state; } };
   // Activity stores only action metadata, never generated passwords, source text or API responses.
-  const record = (tool, action) => { const current = rows("activity"); saveRows("activity", [{ id: uid(), tool, action, at: new Date().toISOString() }, ...current]); };
+  function record(tool, action) {
+    guardScope();
+    try { saveRows("activity", [{ id: uid(), tool, action, at: new Date().toISOString() }, ...rows("activity")]); }
+    catch { /* A full or inaccessible history cannot invalidate a completed action. */ }
+  }
   const selected = (a, b) => a === b ? "selected" : "";
   const COLUMNS = Object.freeze({ backlog: "Cần làm", doing: "Đang làm", done: "Hoàn thành" });
   const taskOptions = (column) => Object.entries(COLUMNS).map(([id, label]) => `<option value="${id}" ${selected(column, id)}>${label}</option>`).join("");
@@ -97,7 +120,7 @@
     if (tool.id === "activity-timeline") return shell(tool, `${actions(["record-refresh", "Làm mới", true], ["activity-clear", "Xóa nhật ký của Tool"], ["record-export", "Xuất JSON"])}<section class="ut-list ut-timeline" data-ut-list></section>`, "Nhật ký thao tác thực trong các công cụ All Tools của tài khoản này. Không ghi nội dung văn bản, mật khẩu, token hoặc response API.");
     if (tool.id === "recent-files") return shell(tool, `<section class="ut-card">${field("Thêm file vào danh sách gần đây", '<input name="recent-file" type="file" multiple>', "Chỉ lưu tên, kích thước và ngày sửa; không tải lên hoặc lưu nội dung file.")}${actions(["files-add", "Ghi nhận file đã chọn", true], ["record-export", "Xuất danh sách"])}</section><section class="ut-list" data-ut-list></section>`, localHint);
     const isNote = tool.id === "notes", isTask = ["todo", "kanban"].includes(tool.id), isDate = ["calendar", "reminder"].includes(tool.id);
-    const title = tool.id === "pinned-tools" ? field(labels[0], `<select name="title">${manifests.map((item) => `<option value="${esc(item.name)}">${esc(item.name)}</option>`).join("")}</select>`) : field(labels[0], `<input name="title" maxlength="180" placeholder="${esc(labels[0])}">`);
+    const title = tool.id === "pinned-tools" ? field(labels[0], `<select name="title">${availableTools().map((item) => `<option value="${esc(item.name)}">${esc(item.name)}</option>`).join("")}</select>`) : field(labels[0], `<input name="title" maxlength="180" placeholder="${esc(labels[0])}">`);
     const content = tool.id === "pinned-tools" ? "" : field(labels[1], isNote ? '<textarea name="meta" placeholder="Ghi chú của riêng công cụ Notes" maxlength="40000"></textarea>' : `<input name="meta" maxlength="2000" ${tool.id === "bookmark" ? 'type="url" placeholder="https://…"' : `placeholder="${esc(labels[1])}"`}>`);
     const additional = isTask ? field("Trạng thái", `<select name="column">${taskOptions("backlog")}</select>`) : isDate ? field("Thời gian trên thiết bị", '<input name="date" type="datetime-local">') : "";
     const taskFields = isTask ? `<div class="ut-inline">${field("Ưu tiên", '<select name="priority"><option value="normal">Bình thường</option><option value="high">Cao</option><option value="low">Thấp</option></select>')}${field("Hạn hoàn thành · tùy chọn", '<input name="date" type="datetime-local">')}</div>${field("Nhãn · phân cách bằng dấu phẩy", '<input name="tags" maxlength="200" placeholder="học tập, dự án">')}` : isNote ? `${field("Nhãn", '<input name="tags" maxlength="200" placeholder="ý tưởng, học tập">')}${actions(["note-preview", "Xem Markdown"], ["note-export", "Xuất ghi chú .md"])}<div class="ut-markdown-preview ut-note-preview" data-ut-note-preview hidden></div>` : tool.id === "calendar" ? `<div class="ut-inline">${field("Thời lượng · phút", '<input name="duration" type="number" min="5" max="1440" value="60">')}${field("Địa điểm", '<input name="location" maxlength="200" placeholder="Tùy chọn">')}</div>` : tool.id === "reminder" ? `${actions(["reminder-notifications", "Cho phép thông báo trên thiết bị"])}<p data-ut-reminder-permission class="ut-muted">Không có nhắc nền khi đóng trang. Không phát âm thanh tự động.</p>` : "";
@@ -109,14 +132,14 @@
   function productivityMarkup(tool) {
     if (recordTools.has(tool.id)) return recordMarkup(tool);
     if (tool.id === "productivity-dashboard") return shell(tool, `<section class="ut-metrics" data-ut-dashboard></section>${actions(["dashboard-refresh", "Làm mới", true], ["record-export-all", "Xuất dữ liệu"])}`);
-    if (["pomodoro", "stopwatch", "countdown"].includes(tool.id)) return shell(tool, `<section class="ut-timer"><small data-ut-phase>${esc(tool.name)}</small><strong data-ut-timer>00:00</strong>${tool.id === "stopwatch" ? "" : field("Số phút tập trung", `<input name="minutes" type="number" min="1" max="720" value="${tool.id === "pomodoro" ? 25 : 5}">`)}${tool.id === "pomodoro" ? `${field("Phút nghỉ", '<input name="break-minutes" type="number" min="1" max="180" value="5">')}<div class="ut-presets">${[25, 45, 50, 90].map((minutes) => `<button type="button" data-ut-preset="${minutes}">${minutes}/${minutes === 25 ? 5 : minutes === 45 ? 15 : minutes === 50 ? 10 : 20}</button>`).join("")}</div>${actions(["timer-break", "Chuyển học / nghỉ"] )}` : ""}${actions(["timer-start", "Bắt đầu / tiếp tục", true], ["timer-pause", "Tạm dừng"], ["timer-reset", "Đặt lại"], ...(tool.id === "stopwatch" ? [["timer-lap", "Ghi vòng"]] : []))}<div data-ut-laps></div><p class="ut-muted">Mốc thời gian lưu theo tài khoản; chuyển công cụ và reload không làm chạy sai đồng hồ. Không tự phát âm thanh.</p></section>`, localHint);
+    if (["pomodoro", "stopwatch", "countdown"].includes(tool.id)) return shell(tool, `<section class="ut-timer"><small data-ut-phase role="status">${esc(tool.name)}</small><strong data-ut-timer>00:00</strong>${tool.id === "stopwatch" ? "" : field("Số phút tập trung", `<input name="minutes" type="number" min="1" max="720" value="${tool.id === "pomodoro" ? 25 : 5}">`)}${tool.id === "pomodoro" ? `${field("Phút nghỉ", '<input name="break-minutes" type="number" min="1" max="180" value="5">')}<div class="ut-presets">${[25, 45, 50, 90].map((minutes) => `<button type="button" data-ut-preset="${minutes}">${minutes}/${minutes === 25 ? 5 : minutes === 45 ? 15 : minutes === 50 ? 10 : 20}</button>`).join("")}</div>${actions(["timer-break", "Chuyển học / nghỉ"] )}` : ""}${actions(["timer-start", "Bắt đầu / tiếp tục", true], ["timer-pause", "Tạm dừng"], ["timer-reset", "Đặt lại"], ...(tool.id === "stopwatch" ? [["timer-lap", "Ghi vòng"]] : []))}<div data-ut-laps></div><p class="ut-muted">Mốc thời gian lưu theo tài khoản; chuyển công cụ và reload không làm chạy sai đồng hồ. Không tự phát âm thanh.</p></section>`, localHint);
     if (tool.id === "calculator") return shell(tool, two(`<section class="ut-card">${field("Biểu thức", '<input name="expression" inputmode="decimal" value="(25 + 5) * 2">', "Hỗ trợ + − × ÷ % và ngoặc; không dùng eval/Function.")}${actions(["calculate", "Tính", true])}</section>`, result("Kết quả")));
     if (tool.id === "unit-converter") { const units = ["m", "km", "cm", "mm", "in", "ft", "mi", "kg", "g", "lb", "oz", "l", "ml", "s", "min", "h", "c", "f", "k", "kmh", "ms", "mph"]; return shell(tool, two(`<section class="ut-card">${field("Giá trị", '<input name="amount" type="number" value="1" step="any">')}<div class="ut-inline">${field("Từ", `<select name="from">${units.map((unit) => `<option value="${unit}" ${selected(unit, "km")}>${unit}</option>`).join("")}</select>`)}${field("Đến", `<select name="to">${units.map((unit) => `<option value="${unit}">${unit}</option>`).join("")}</select>`)}</div>${actions(["convert-unit", "Chuyển đổi", true], ["unit-swap", "Đảo chiều"])}</section>`, result("Độ dài · khối lượng · nhiệt độ · thể tích · thời gian · vận tốc"))); }
     if (tool.id === "lorem-ipsum") return shell(tool, two(`<section class="ut-card">${field("Số đoạn", '<input name="count" type="number" min="1" max="30" value="3">')}${actions(["lorem-generate", "Tạo nội dung", true])}</section>`, result("Lorem Ipsum")));
     if (tool.id === "password-toolkit") return shell(tool, two(`<section class="ut-card"><div class="ut-inline">${field("Độ dài mỗi mật khẩu", '<input name="length" type="number" min="12" max="128" value="24">')}${field("Số mật khẩu", '<input name="password-count" type="number" min="1" max="20" value="1">')}</div><fieldset class="ut-password-classes"><legend>Nhóm ký tự · mọi nhóm đã chọn đều xuất hiện</legend><div class="ut-checks"><label><input name="uppercase" type="checkbox" checked>Chữ hoa A–Z</label><label><input name="lowercase" type="checkbox" checked>Chữ thường a–z</label><label><input name="numbers" type="checkbox" checked>Số 0–9</label><label><input name="symbols" type="checkbox" checked>Ký hiệu !@#$%&amp;*+-_</label></div></fieldset><label class="ut-check"><input name="exclude-ambiguous" type="checkbox" checked>Loại ký tự dễ nhầm 0/O, 1/I/l</label>${actions(["password-generate", "Tạo bằng crypto", true], ["password-clear", "Xóa kết quả phiên"])}<section class="ut-password-explanation"><strong>Ngẫu nhiên có kiểm soát</strong><p>Dùng crypto.getRandomValues và rejection sampling cho từng ký tự; chỉ nhận chuỗi có đủ mọi nhóm đã chọn. Không Math.random, không kiểm tra rò rỉ, không chứng nhận độ mạnh thực tế.</p><p>Entropy là ước tính toán học cho phân bố ký tự, giả định nguồn crypto hoạt động đúng. Dùng mật khẩu duy nhất cho mỗi dịch vụ và trình quản lý mật khẩu.</p></section></section>`, `<section class="ut-result ut-sensitive-result"><header><strong>Mật khẩu chỉ trong phiên</strong><button type="button" data-ut-action="password-toggle" aria-pressed="false" aria-controls="ut-password-output">Hiện mật khẩu</button></header><p data-ut-password-summary class="ut-muted">Chưa tạo mật khẩu.</p><pre id="ut-password-output" data-ut-output aria-live="off">Chưa có kết quả.</pre><div class="ut-password-copy-list" data-ut-password-copy-list></div>${actions(["password-copy", "Sao chép toàn bộ"], ["password-export", "Xuất TXT · văn bản rõ"] )}<p class="ut-muted">Mật khẩu mới được ẩn đến khi bạn bấm Hiện. Không tự sao chép hoặc lưu. Tệp TXT chứa mật khẩu rõ; chỉ xuất khi cần và giữ tệp an toàn. Đóng công cụ hoặc đổi tài khoản sẽ bỏ kết quả trong giao diện.</p></section>`), "Tạo mật khẩu crypto có cấu hình riêng; nội dung không được gửi mạng hoặc lưu vào tài khoản/lịch sử.");
     if (["clipboard-manager", "clipboard-history"].includes(tool.id)) return shell(tool, two(`<section class="ut-card">${field("Nội dung", '<textarea name="source"></textarea>')}<label class="ut-check"><input name="clipboard-remember" type="checkbox">Lưu bản sao cục bộ (không nên dùng với mật khẩu/token)</label>${actions(["clipboard-write", "Ghi clipboard", true], ["clipboard-read", "Đọc clipboard"], ["clipboard-clear", "Xóa lịch sử"])}</section>`, `${tool.id === "clipboard-history" ? '<section class="ut-list" data-ut-clipboard-list></section>' : ""}${result("Clipboard theo thao tác chủ động")}`), "Chỉ xin quyền sau thao tác. Lịch sử chỉ lưu khi bạn bật tùy chọn và được tách theo tài khoản.");
     if (tool.id === "floating-quick-actions") return shell(tool, `<section class="ut-card"><p>Thanh thao tác chỉ thuộc công cụ này, không thay đổi sidebar hoặc khung HH Platform.</p>${actions(["quick-toggle", "Bật/tắt thanh nhanh", true])}</section><div class="ut-floating" data-ut-floating hidden><button data-ut-action="quick-copy">Sao chép thời gian</button><button data-ut-action="quick-export">Xuất nhật ký</button><button data-ut-action="quick-toggle">Đóng</button></div>${result("Thao tác nhanh cục bộ")}`);
-    if (tool.id === "focus-mode") return shell(tool, `<section class="ut-card"><p>Thu gọn điều khiển của công cụ này, giữ nguyên giao diện và điều hướng website.</p>${field("Số phút", '<input name="minutes" type="number" min="1" max="180" value="25">')}${actions(["focus-toggle", "Bật / tắt Focus Mode", true], ["timer-start", "Chạy / tiếp tục"], ["timer-pause", "Tạm dừng"], ["focus-stop", "Kết thúc"])}</section><section class="ut-timer"><strong data-ut-timer>25:00</strong></section>`, localHint);
+    if (tool.id === "focus-mode") return shell(tool, `<section class="ut-card"><p>Thu gọn điều khiển của công cụ này, giữ nguyên giao diện và điều hướng website.</p>${field("Số phút", '<input name="minutes" type="number" min="1" max="180" value="25">')}${actions(["focus-toggle", "Bật / tắt Focus Mode", true], ["timer-start", "Chạy / tiếp tục"], ["timer-pause", "Tạm dừng"], ["focus-stop", "Kết thúc"])}</section><section class="ut-timer"><small data-ut-phase role="status">Focus Mode</small><strong data-ut-timer>25:00</strong></section>`, localHint);
     if (tool.id === "user-preferences-center") {
       const prefs = readStore().preferences || {};
       return shell(tool, two(`<section class="ut-card">
@@ -142,14 +165,14 @@
     if (tool.id === "smart-search") return shell(tool, two(`<section class="ut-card">${field("Tìm trong HH Platform", '<input name="query" type="search" placeholder="Tên module hoặc route">')}${actions(["smart-search", "Tìm", true])}</section>`, result("Kết quả có thể mở")));
     if (tool.id === "context-menu") return shell(tool, `<section class="ut-card"><p>Bật menu chuột phải trong workspace này. Shift+F10 mở menu; Escape đóng. Không thay menu của vùng khác.</p>${actions(["context-toggle", "Bật/tắt menu", true])}</section><div class="ut-context" data-ut-context hidden aria-label="Menu công cụ"><button data-ut-action="copy-output">Sao chép kết quả</button><button data-ut-action="export-output">Xuất kết quả</button><button data-ut-action="system-inspect">Đọc khả năng trình duyệt</button></div>${result("Kết quả thao tác")}`);
     if (tool.id === "floating-toolbar") return shell(tool, `<section class="ut-card"><p>Kéo tay cầm hoặc dùng các phím mũi tên khi tay cầm có focus. Toolbar không vượt ra ngoài workspace.</p>${actions(["toolbar-toggle", "Bật/tắt toolbar", true])}</section><div class="ut-toolbar" data-ut-toolbar hidden><button data-ut-handle aria-label="Kéo toolbar; dùng phím mũi tên để di chuyển">⠿ Kéo</button><button data-ut-action="system-inspect">Thiết bị</button><button data-ut-action="copy-output">Sao chép</button><button data-ut-action="toolbar-toggle" aria-label="Đóng toolbar">×</button></div>${result("Toolbar của riêng công cụ này")}`);
-    if (tool.id === "qr-scanner") return shell(tool, two(`<section class="ut-card"><label class="ut-drop">Chọn ảnh QR<input name="qr-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"></label>${actions(["qr-scan", "Quét ảnh", true])}</section>`, result("Nội dung QR")), "Quét ảnh trên thiết bị bằng BarcodeDetector hoặc jsQR cục bộ; không tự bật camera hoặc mở URL trong QR.");
+    if (tool.id === "qr-scanner") return shell(tool, two(`<section class="ut-card ut-qr-controls"><section aria-label="Quét QR bằng camera">${actions(["qr-camera-start", "Mở camera", true])}<div data-ut-qr-camera hidden><video data-ut-qr-video autoplay muted playsinline aria-label="Khung xem trước camera"></video>${actions(["qr-camera-capture", "Đọc mã trong khung", true], ["qr-camera-stop", "Đóng camera"])}</div><p class="ut-muted" data-ut-qr-hint>Đưa mã vào giữa khung rồi bấm Đọc mã trong khung.</p></section><section aria-label="Quét QR từ ảnh"><label class="ut-drop">Chọn ảnh QR<input name="qr-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"></label>${actions(["qr-scan", "Quét ảnh", true])}</section></section>`, result("Nội dung QR")), "Đọc mã trên thiết bị. Công cụ không tự bật camera hoặc mở liên kết trong mã QR.");
     return shell(tool, `<section class="ut-card"><p>System Tool đã sẵn sàng.</p></section>`);
   }
 
   function renderList(root, tool) {
     const list = root.querySelector("[data-ut-list]"); if (!list) return;
-    const key = recordKey(tool), query = value(root, "record-search").toLocaleLowerCase("vi");
-    let data = rows(key).filter((item) => !query || `${item.title || ""} ${item.meta || ""} ${(item.tags || []).join(", ")}`.toLocaleLowerCase("vi").includes(query));
+    const key = recordKey(tool), query = searchText(value(root, "record-search")).trim();
+    let data = rows(key).filter((item) => !query || searchText(`${item.title || ""} ${item.meta || ""} ${(item.tags || []).join(", ")}`).includes(query));
     const state = value(root, "record-state"), sort = value(root, "record-sort");
     if (state && state !== "all") data = data.filter((item) => state === "done" ? item.done : state === "open" ? !item.done : !item.done && item.date && new Date(item.date).getTime() < Date.now());
     if (sort === "date") data.sort((a, b) => (new Date(a.date).getTime() || Infinity) - (new Date(b.date).getTime() || Infinity));
@@ -159,7 +182,7 @@
     const card = (item) => {
       const id = esc(item.id), activity = tool.id === "activity-timeline", isFile = tool.id === "recent-files";
       const title = activity ? byId.get(item.tool)?.name || item.tool : item.title;
-      const route = tool.id === "pinned-tools" ? toolRoute(byName.get(item.title)) : tool.id === "bookmark" ? validPublicURL(item.meta, false) : null;
+      const route = tool.id === "pinned-tools" ? toolRoute(availableTools().find((tool) => tool.name === item.title)) : tool.id === "bookmark" ? validPublicURL(item.meta, false) : null;
       const detail = activity ? `Thao tác: ${item.action}` : isFile ? `${item.size || 0} byte · ${item.type || "Không rõ loại"}` : item.meta || "";
       const late = ["reminder", "todo", "kanban"].includes(tool.id) && !item.done && item.date && new Date(item.date).getTime() <= Date.now();
       const extra = `${item.priority ? `<span class="ut-priority" data-priority="${esc(item.priority)}">${{ high: "Ưu tiên cao", normal: "Bình thường", low: "Ưu tiên thấp" }[item.priority] || ""}</span>` : ""}${(item.tags || []).map((tag) => `<span class="ut-tag">${esc(tag)}</span>`).join("")}`;
@@ -197,7 +220,8 @@
     saveRows("reminder", rows("reminder").map((item) => due.some((next) => next.id === item.id) ? { ...item, notifiedFor: item.date } : item));
     try { const notification = new global.Notification("All Tool · Nhắc việc", { body: `${due.length} mục đến giờ. Mở Reminder để xem chi tiết.`, tag: `hh-utility-reminder-${runtime.scope}` }); const timeout = setTimeout(() => notification.close?.(), 15000); runtime.cleanup.push(() => { clearTimeout(timeout); notification.close?.(); }); } catch { const target = root.querySelector("[data-ut-reminder-permission]"); if (target) target.textContent = "Thiết bị không hiển thị thông báo. Danh sách vẫn đánh dấu mục đến hạn; không có nhắc nền."; }
   }
-  function toolRoute(tool) { if (!tool) return null; const manifest = global.HHToolManifests?.TOOL_MANIFESTS?.find((item) => item.name === tool.name); return `#${manifest?.route || `/tools/${tool.group}/${tool.id}`}`; }
+  const availableTools = () => global.HHToolManifests?.TOOL_MANIFESTS || manifests;
+  function toolRoute(tool) { return tool ? `#/tools/${tool.id}` : null; }
   function validPublicURL(source, strict = true) { try { const url = new URL(source); if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error(); return url.href; } catch { if (strict) throw new Error("Dùng URL HTTP/HTTPS hợp lệ, không chứa thông tin đăng nhập."); return null; } }
 
   function safeCalculate(expression) {
@@ -223,32 +247,62 @@
     ["branch", "git switch -c ten-nhanh", "Tạo và chuyển sang nhánh mới."], ["rebase", "git rebase main", "Đặt commit hiện tại lên trên main."], ["undo", "git revert <commit>", "Hoàn tác an toàn bằng commit mới."], ["stash", "git stash push -u -m \"wip\"", "Cất cả file tracked và untracked."], ["history", "git log --oneline --graph --decorate -20", "Xem lịch sử rút gọn."], ["diff", "git diff --check", "Kiểm tra whitespace và xung đột định dạng."]
   ]);
 
-  const jsonType = (data) => data === null ? "null" : Array.isArray(data) ? "array" : typeof data;
+  // A NUL cannot appear literally in a valid JSON string. Escaping a second NUL
+  // distinguishes real strings and keys from numeric lexemes in older browsers.
+  const jsonTokens = /"(?:\\[\s\S]|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  const jsonEscapedNul = /^"\\u0000/i;
+  class JSONNumber {
+    constructor(text) { this.text = text; }
+  }
+  const jsonNumericSource = JSON.parse("1", (key, item, context) => context?.source) === "1";
+  function parseToolJSON(source) {
+    if (source.length > 2000000) throw new Error("JSON vượt giới hạn 2 triệu ký tự.");
+    if (jsonNumericSource) return JSON.parse(source, (key, item, context) => typeof item === "number" ? new JSONNumber(context.source) : item);
+    JSON.parse(source);
+    const tokens = source.replace(jsonTokens, (token) => token[0] === '"' ? token.replace(jsonEscapedNul, '"\\u0000\\u0000') : `"\\u0000${token}"`);
+    return JSON.parse(tokens, (key, item) => {
+      if (typeof item === "string" && item.startsWith("\u0000")) return item.startsWith("\u0000\u0000") ? item.slice(1) : new JSONNumber(item.slice(1));
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        return Object.fromEntries(Object.entries(item).map(([name, entry]) => [name.startsWith("\u0000\u0000") ? name.slice(1) : name, entry]));
+      }
+      return item;
+    });
+  }
+  function stringifyToolJSON(data, indent) {
+    if (JSON.rawJSON) return JSON.stringify(data, (key, item) => item instanceof JSONNumber ? JSON.rawJSON(item.text) : item, indent);
+    const encoded = JSON.stringify(data, (key, item) => item instanceof JSONNumber ? `\u0000${item.text}` : typeof item === "string" && item.startsWith("\u0000") ? `\u0000${item}` : item, indent);
+    return encoded.replace(/"(?:\\[\s\S]|[^"\\])*"/g, (token, position) => {
+      if (!jsonEscapedNul.test(token) || /^\s*:/.test(encoded.slice(position + token.length, position + token.length + 4))) return token;
+      const text = token.slice(7, -1);
+      return text.startsWith("\\u0000") ? `"${text}"` : text;
+    });
+  }
+  const jsonType = (data) => data instanceof JSONNumber ? "number" : data === null ? "null" : Array.isArray(data) ? "array" : typeof data;
   const pointerToken = (key) => String(key).replace(/~/g, "~0").replace(/\//g, "~1");
   function jsonPointerValue(data, pointer) {
     if (pointer === "") return data;
     if (!String(pointer).startsWith("/")) throw new Error("JSON Pointer không hợp lệ.");
-    return pointer.slice(1).split("/").reduce((current, token) => { const key = token.replace(/~1/g, "/").replace(/~0/g, "~"); if (current === null || typeof current !== "object" || !Object.prototype.hasOwnProperty.call(current, key)) throw new Error("Nhánh JSON không tồn tại."); return current[key]; }, data);
+    return pointer.slice(1).split("/").reduce((current, token) => { const key = token.replace(/~1/g, "/").replace(/~0/g, "~"); if (!["array", "object"].includes(jsonType(current)) || !Object.prototype.hasOwnProperty.call(current, key)) throw new Error("Nhánh JSON không tồn tại."); return current[key]; }, data);
   }
   function jsonTree(data, options = {}) {
     const query = String(options.query || "").toLocaleLowerCase("vi"), budget = { left: 2000, visited: 0, truncated: false };
     const branch = (item, key, path, depth) => {
       if (!budget.left-- || depth > 16) { budget.truncated = true; return { html: '<p class="ut-muted">Nhánh lớn hoặc sâu: xuất JSON để xem toàn bộ.</p>', match: false }; }
-      budget.visited++; const type = jsonType(item), complex = item !== null && typeof item === "object";
-      const ownMatch = !query || `${key} ${path} ${complex ? type : JSON.stringify(item)}`.toLocaleLowerCase("vi").includes(query);
+      budget.visited++; const type = jsonType(item), complex = type === "array" || type === "object";
+      const preview = complex ? "" : stringifyToolJSON(item);
+      const ownMatch = !query || `${key} ${path} ${complex ? type : preview}`.toLocaleLowerCase("vi").includes(query);
       const children = [];
       if (complex) for (const child of Object.keys(item)) { if (budget.left <= 0) { budget.truncated = true; break; } children.push(branch(item[child], child, `${path}/${pointerToken(child)}`, depth + 1)); }
       const match = ownMatch || children.some((child) => child.match); if (query && !match) return { html: "", match: false };
       const controls = path.length <= 4096 ? `<span class="ut-json-node-actions"><button type="button" data-ut-json-path="${esc(path)}" aria-label="Sao chép đường dẫn ${esc(path.slice(0, 150) || "gốc")}">Path</button><button type="button" data-ut-json-value="${esc(path)}" aria-label="Sao chép giá trị ${esc(path.slice(0, 150) || "gốc")}">Value</button></span>` : '<small class="ut-muted">Đường dẫn quá dài: xuất JSON để xem toàn bộ.</small>';
       const label = `<b>${esc(String(key || "$root").slice(0, 300))}${String(key).length > 300 ? "…" : ""}</b> <span class="ut-json-type" data-type="${type}">${type}</span>`;
-      if (!complex) { const preview = JSON.stringify(item); return { html: `<div class="ut-json-node">${label}<code>${esc(preview.slice(0, 4000))}${preview.length > 4000 ? "… (rút gọn; Value sao chép đầy đủ)" : ""}</code>${controls}</div>`, match }; }
+      if (!complex) { return { html: `<div class="ut-json-node">${label}<code>${esc(preview.slice(0, 4000))}${preview.length > 4000 ? "… (rút gọn; Value sao chép đầy đủ)" : ""}</code>${controls}</div>`, match }; }
       return { html: `<details class="ut-json-node" ${depth < 1 || query ? "open" : ""}><summary>${label} · ${Object.keys(item).length} mục</summary>${controls}<div class="ut-json-branch">${children.map((child) => child.html).join("")}${budget.truncated ? '<small class="ut-muted">Cây đã giới hạn. JSON gốc không thay đổi.</small>' : ""}</div></details>`, match };
     };
     const output = branch(data, "$root", "", 0); return { html: output.html || '<p class="ut-empty">Không có nhánh khớp trong phần cây được đọc.</p>', visited: budget.visited, truncated: budget.truncated };
   }
   function paintJSON(root, parse = true) {
-    const source = value(root, "source"); if (source.length > 2000000) throw new Error("JSON vượt giới hạn 2 triệu ký tự.");
-    if (parse || runtime.jsonData === undefined) runtime.jsonData = JSON.parse(source);
+    if (parse || runtime.jsonData === undefined) runtime.jsonData = parseToolJSON(value(root, "source"));
     const tree = jsonTree(runtime.jsonData, { query: value(root, "json-search") }); root.querySelector("[data-ut-output]").innerHTML = tree.html;
     const count = root.querySelector("[data-ut-json-count]"); if (count) count.textContent = `${tree.visited} nút${tree.truncated ? " · đã giới hạn" : ""}`;
   }
@@ -301,7 +355,7 @@
     const grid = Array.from({ length: left.length + 1 }, () => new Uint16Array(right.length + 1));
     for (let i = left.length - 1; i >= 0; i--) for (let j = right.length - 1; j >= 0; j--) grid[i][j] = left[i] === right[j] ? grid[i + 1][j + 1] + 1 : Math.max(grid[i + 1][j], grid[i][j + 1]);
     const output = []; let i = 0, j = 0;
-    while (i < left.length || j < right.length) { if (i < left.length && j < right.length && left[i] === right[j]) { output.push(`  ${left[i++]}`); j++; } else if (j < right.length && (i === left.length || grid[i][j + 1] >= grid[i + 1][j])) output.push(`+ ${right[j++]}`); else output.push(`- ${left[i++]}`); }
+    while (i < left.length || j < right.length) { if (i < left.length && j < right.length && left[i] === right[j]) { output.push(`  ${left[i++]}`); j++; } else if (j < right.length && (i === left.length || grid[i][j + 1] > grid[i + 1][j])) output.push(`+ ${right[j++]}`); else output.push(`- ${left[i++]}`); }
     return output.join("\n");
   }
   async function readBoundedResponse(response, limit = 1024 * 1024) {
@@ -482,19 +536,103 @@
   let qrLibrary = null;
   function loadQRDecoder() {
     if (typeof global.jsQR === "function") return Promise.resolve(global.jsQR);
-    if (!qrLibrary) qrLibrary = new Promise((resolve, reject) => { const script = document.createElement("script"); script.src = new URL("/vendor/jsqr.js?v=1", location.href).href; script.onload = () => typeof global.jsQR === "function" ? resolve(global.jsQR) : reject(new Error("Thư viện QR không khởi tạo được.")); script.onerror = () => { script.remove(); reject(new Error("Không tải được thư viện QR cục bộ.")); }; document.head.append(script); }).catch((error) => { qrLibrary = null; throw error; });
+    if (!qrLibrary) qrLibrary = new Promise((resolve, reject) => {
+      const url = new URL("/vendor/jsqr.js?v=1", location.href).href;
+      let script;
+      const fail = message => {
+        clearTimeout(timeout);
+        script?.remove();
+        reject(new Error(message));
+      };
+      const ready = decode => {
+        if (typeof decode !== "function") { fail("Thư viện QR không khởi tạo được."); return; }
+        clearTimeout(timeout);
+        resolve(decode);
+      };
+      const unavailable = () => fail("Không tải được thư viện QR cục bộ. Kiểm tra kết nối rồi thử lại.");
+      const timeout = setTimeout(unavailable, 12000);
+      // Monaco's AMD loader takes precedence over the global jsQR export.
+      if (global.define?.amd && typeof global.require === "function") {
+        global.require([url], ready, unavailable);
+      } else {
+        script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+        script.onload = () => ready(global.jsQR);
+        script.onerror = unavailable;
+        document.head.append(script);
+      }
+    }).catch(error => { qrLibrary = null; throw error; });
     return qrLibrary;
+  }
+  async function decodeQRFrame(image, width, height) {
+    if (width > 8192 || height > 8192 || width * height > 16000000) throw new Error("Ảnh quá lớn. Giới hạn 16 megapixel và 8.192 pixel mỗi cạnh.");
+    if (typeof global.BarcodeDetector === "function") {
+      try {
+        const codes = await new global.BarcodeDetector({ formats: ["qr_code"] }).detect(image);
+        if (codes.length) return codes.map((code) => code.rawValue).join("\n");
+      } catch { /* Some browsers expose the constructor without QR support. */ }
+    }
+    const decode = await loadQRDecoder();
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    try {
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Canvas đọc ảnh không khả dụng.");
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, width, height);
+      return decode(pixels.data, width, height, { inversionAttempts: "attemptBoth" })?.data ?? null;
+    } finally { canvas.width = 0; canvas.height = 0; }
   }
   async function scanQR(file) {
     if (!file || file.size > 10 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) throw new Error("Chọn ảnh PNG/JPEG/WebP/GIF/BMP tối đa 10 MB.");
-    if (!global.createImageBitmap) throw new Error("Trình duyệt chưa hỗ trợ đọc ảnh. Hãy dùng Chrome, Edge hoặc Firefox mới.");
-    const bitmap = await createImageBitmap(file);
+    if (typeof global.createImageBitmap !== "function") throw new Error("Trình duyệt hiện tại chưa hỗ trợ đọc ảnh.");
+    const bitmap = await global.createImageBitmap(file).catch(() => { throw new Error("Không mở được ảnh này. Hãy chọn tệp ảnh khác."); });
+    try { return await decodeQRFrame(bitmap, bitmap.width, bitmap.height); }
+    finally { bitmap.close(); }
+  }
+  let qrSession = null;
+  function stopQR(root) {
+    const session = qrSession;
+    if (session?.root !== root) return;
+    qrSession = null;
+    for (const track of session.stream?.getTracks() || []) track.stop();
+    session.video.srcObject = null;
+    root.querySelector("[data-ut-qr-camera]").hidden = true;
+    const open = root.querySelector('[data-ut-action="qr-camera-start"]');
+    open.hidden = false;
+    open.disabled = false;
+  }
+  async function startQR(root) {
+    if (qrSession?.root === root) return;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera không khả dụng trên trình duyệt này. Hãy chọn ảnh QR ở bên dưới.");
+    const video = root.querySelector("[data-ut-qr-video]");
+    const panel = root.querySelector("[data-ut-qr-camera]");
+    const open = root.querySelector('[data-ut-action="qr-camera-start"]');
+    const capture = root.querySelector('[data-ut-action="qr-camera-capture"]');
+    const session = { root, video, stream: null };
+    qrSession = session;
+    open.hidden = true;
+    panel.hidden = false;
+    capture.disabled = true;
     try {
-      if (bitmap.width > 8192 || bitmap.height > 8192 || bitmap.width * bitmap.height > 16000000) throw new Error("Ảnh quá lớn. Giới hạn 16 megapixel và 8.192 pixel mỗi cạnh.");
-      if ("BarcodeDetector" in global) { try { const detector = new BarcodeDetector({ formats: ["qr_code"] }), codes = await detector.detect(bitmap); if (codes.length) return codes.map((code) => code.rawValue).join("\n"); } catch {} }
-      const decode = await loadQRDecoder(), canvas = document.createElement("canvas"); canvas.width = bitmap.width; canvas.height = bitmap.height;
-      try { const context = canvas.getContext("2d", { willReadFrequently: true }); if (!context) throw new Error("Canvas đọc ảnh không khả dụng."); context.drawImage(bitmap, 0, 0); const pixels = context.getImageData(0, 0, canvas.width, canvas.height), code = decode(pixels.data, pixels.width, pixels.height, { inversionAttempts: "attemptBoth" }); return code?.data || "Không phát hiện QR trong ảnh."; } finally { canvas.width = 0; canvas.height = 0; }
-    } finally { bitmap.close(); }
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (qrSession !== session || document.hidden || accountScope() !== runtime.scope) {
+        for (const track of stream.getTracks()) track.stop();
+        if (qrSession === session) stopQR(root);
+        return;
+      }
+      session.stream = stream;
+      video.srcObject = stream;
+      await video.play();
+      if (qrSession === session) capture.disabled = false;
+    } catch (error) {
+      if (qrSession !== session) return;
+      stopQR(root);
+      const hint = error?.name === "NotAllowedError" || error?.name === "SecurityError" ? "Quyền truy cập camera chưa được cấp." : error?.name === "NotFoundError" ? "Không tìm thấy camera." : "Không mở được camera.";
+      throw new Error(`${hint} Hãy chọn ảnh QR ở bên dưới.`);
+    }
   }
 
   function activeGuard(root, generation) { guardScope(); if (runtime.root !== root || runtime.generation !== generation) throw new Error("Công cụ đã đóng; không lưu kết quả tác vụ cũ."); }
@@ -505,7 +643,16 @@
     if (action === "copy-output") { if (!navigator.clipboard?.writeText) throw new Error("Clipboard cần HTTPS và hỗ trợ trình duyệt."); const output = root.querySelector("[data-ut-output]"); if (!output || output.textContent === "Chưa có kết quả.") throw new Error("Chưa có kết quả để sao chép."); await navigator.clipboard.writeText(output.textContent || ""); return; }
     if (action === "export-output") { download(`${tool.id}.txt`, root.querySelector("[data-ut-output]")?.textContent || ""); return; }
     if (action === "cancel") { runtime.controller?.abort(); runtime.cancelWorker?.(); setOutput(root, "Đã hủy tác vụ.", "error"); return; }
-    if (["format-json", "minify-json", "validate-json", "json-tree", "export-json"].includes(action)) { const source = value(root, "source"); if (source.length > 2000000) throw new Error("JSON vượt giới hạn 2 triệu ký tự."); const parsed = JSON.parse(source); if (action === "json-tree") paintJSON(root); else if (action === "export-json") download("data.json", JSON.stringify(parsed, null, 2), "application/json"); else setOutput(root, action === "minify-json" ? JSON.stringify(parsed) : action === "validate-json" ? `JSON hợp lệ · ${parsed !== null && typeof parsed === "object" ? `${Object.keys(parsed).length} mục cấp đầu` : `giá trị ${parsed === null ? "null" : typeof parsed}`}` : JSON.stringify(parsed, null, 2)); }
+    if (["format-json", "minify-json", "validate-json", "json-tree", "export-json"].includes(action)) {
+      if (action === "json-tree") paintJSON(root);
+      else {
+        const parsed = parseToolJSON(value(root, "source"));
+        const type = jsonType(parsed);
+        if (action === "export-json") download("data.json", stringifyToolJSON(parsed, 2), "application/json");
+        else if (action === "validate-json") setOutput(root, `JSON hợp lệ · ${["object", "array"].includes(type) ? `${Object.keys(parsed).length} mục cấp đầu` : `giá trị ${type}`}`);
+        else setOutput(root, stringifyToolJSON(parsed, action === "minify-json" ? undefined : 2));
+      }
+    }
     else if (action === "json-expand" || action === "json-collapse") { paintJSON(root); root.querySelectorAll(".ut-json-tree details").forEach((node) => { node.open = action === "json-expand"; }); }
     else if (action === "render-markdown") paintMarkdown(root);
     else if (action === "export-markdown" || action === "export-markdown-html") { const filename = (value(root, "filename") || "document").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/\.(?:md|html)$/i, ""); if (action === "export-markdown") download(`${filename}.md`, value(root, "source"), "text/markdown;charset=utf-8"); else download(`${filename}.html`, `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'"><title>${esc(filename)}</title><style>body{max-width:850px;margin:32px auto;padding:20px;font:17px/1.7 system-ui;overflow-wrap:anywhere}pre,code{background:#edf0f5;padding:4px;border-radius:5px}pre{padding:16px;white-space:pre-wrap}table{border-collapse:collapse}td,th{border:1px solid #bcc6d5;padding:8px}blockquote{border-left:4px solid #7284bb;padding-left:15px}a{color:#2453aa}</style></head><body>${markdownHTML(value(root, "source"))}</body></html>`, "text/html;charset=utf-8"); }
@@ -619,7 +766,7 @@
     else if (action === "calendar-export") download("calendar.ics", calendarICS(rows("calendar")), "text/calendar;charset=utf-8");
     else if (action === "calendar-prev" || action === "calendar-next" || action === "calendar-today") { const cursor = runtime.calendarCursor || new Date(), direction = action === "calendar-prev" ? -1 : 1; runtime.calendarCursor = action === "calendar-today" ? new Date() : value(root, "calendar-view") === "week" ? new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + direction * 7) : new Date(cursor.getFullYear(), cursor.getMonth() + direction, 1); renderList(root, tool); }
     else if (action === "reminder-notifications") { const previous = readStore(); if (previous.reminderNotifications) { previous.reminderNotifications = false; writeStore(previous); const target = root.querySelector("[data-ut-reminder-permission]"); if (target) target.textContent = "Đã tắt thông báo. Mục đến hạn vẫn được đánh dấu trong danh sách."; } else { if (!global.Notification?.requestPermission) throw new Error("Thông báo không được hỗ trợ trên trình duyệt này; xem mục đến hạn khi công cụ mở."); const permission = await global.Notification.requestPermission(); activeGuard(root, generation); const store = readStore(); store.reminderNotifications = permission === "granted"; writeStore(store); const target = root.querySelector("[data-ut-reminder-permission]"); if (target) target.textContent = permission === "granted" ? "Đã bật thông báo khi Reminder đang mở. Bấm lần nữa để tắt. Đóng trang sẽ không nhắc nền." : "Chưa được cấp quyền; danh sách vẫn đánh dấu mục đến hạn."; checkReminders(root); } }
-    else if (action === "record-export-all") download("hh-productivity.json", JSON.stringify(readStore(), null, 2), "application/json");
+    else if (action === "record-export-all") exportUtilityStore(root);
     else if (action === "dashboard-refresh") renderDashboard(root);
     else if (action.startsWith("timer-") || action.startsWith("focus-")) runTimer(root, tool, action);
     else if (action === "calculate") setOutput(root, safeCalculate(value(root, "expression")));
@@ -651,10 +798,43 @@
     else if (action === "notification-add") { const title = value(root, "title").trim(); if (!title) throw new Error("Nhập nội dung thông báo."); const current = rows("notifications"), previous = current.find((item) => item.id === runtime.editId), item = { ...previous, id: previous?.id || uid(), title: title.slice(0, 500), at: previous?.at || new Date().toISOString(), read: previous?.read || false }; saveRows("notifications", previous ? current.map((entry) => entry.id === item.id ? item : entry) : [item, ...current]); resetRecordEditor(root); renderList(root, tool); }
     else if (action === "notification-read") { saveRows("notifications", rows("notifications").map((item) => ({ ...item, read: true }))); renderList(root, tool); }
     else if (action === "notification-clear") { saveRows("notifications", []); renderList(root, tool); }
-    else if (action === "smart-search") { const query = value(root, "query").trim().toLowerCase(); const available = global.HHToolManifests?.TOOL_MANIFESTS || manifests; const found = available.filter((item) => `${item.name} ${item.route || ""}`.toLowerCase().includes(query)).slice(0, 40); const output = root.querySelector("[data-ut-output]"); output.innerHTML = found.length ? `<div class="ut-search-results">${found.map((item) => `<a href="${esc(toolRoute(item))}"><strong>${esc(item.name)}</strong><small>${esc(item.route || `/tools/${item.group}/${item.id}`)}</small></a>`).join("")}</div>` : "Không tìm thấy công cụ."; }
+    else if (action === "smart-search") {
+      const query = value(root, "query").trim(), catalog = global.HHFeatureLab;
+      const matches = catalog?.filterCatalog && catalog?.catalog
+        ? catalog.filterCatalog(catalog.catalog(), {}, {}, query)
+        : availableTools().filter((item) => searchText(`${item.name} ${toolRoute(item)}`).includes(searchText(query)));
+      const output = root.querySelector("[data-ut-output]");
+      output.innerHTML = matches.length ? `<div class="ut-search-results">${matches.slice(0, 40).map((item) => {
+        const href = toolRoute(item);
+        return `<a href="${esc(href)}"><strong>${esc(item.name)}</strong><small>${esc(href.slice(1))}</small></a>`;
+      }).join("")}</div>` : "Không tìm thấy công cụ.";
+    }
     else if (action === "context-toggle") { const menu = root.querySelector("[data-ut-context]"); root.dataset.contextEnabled = root.dataset.contextEnabled === "true" ? "false" : "true"; menu.hidden = true; setOutput(root, root.dataset.contextEnabled === "true" ? "Menu đã bật: chuột phải hoặc Shift+F10 trong công cụ." : "Menu đã tắt."); }
     else if (action === "toolbar-toggle") { const toolbar = root.querySelector("[data-ut-toolbar]"); toolbar.hidden = !toolbar.hidden; }
-    else if (action === "qr-scan") { const file = root.querySelector('[name="qr-file"]')?.files?.[0]; if (!file) throw new Error("Chọn ảnh QR trước."); const output = await scanQR(file); activeGuard(root, generation); setOutput(root, output); }
+    else if (action === "qr-camera-start") await startQR(root);
+    else if (action === "qr-camera-stop") { stopQR(root); root.querySelector('[data-ut-action="qr-camera-start"]')?.focus(); }
+    else if (action === "qr-camera-capture") {
+      const session = qrSession, video = session?.video;
+      if (session?.root !== root || !video.videoWidth || !video.videoHeight) throw new Error("Camera đang chờ khung hình. Thử lại khi hình ảnh xuất hiện.");
+      const output = await decodeQRFrame(video, video.videoWidth, video.videoHeight);
+      activeGuard(root, generation);
+      if (qrSession !== session) return;
+      if (output === null) throw new Error("Chưa thấy mã QR. Đưa mã đến gần hơn và giữ yên trong khung.");
+      setOutput(root, output);
+      stopQR(root);
+      root.querySelector('[data-ut-action="qr-camera-start"]')?.focus();
+    }
+    else if (action === "qr-scan") {
+      const input = root.querySelector('[name="qr-file"]');
+      const file = input?.files?.[0];
+      if (!file) throw new Error("Chọn ảnh QR trước.");
+      stopQR(root);
+      const output = await scanQR(file);
+      activeGuard(root, generation);
+      if (file !== input.files?.[0]) throw new Error("Ảnh đã thay đổi. Bấm Quét ảnh để đọc ảnh đang chọn.");
+      if (output === null) throw new Error("Chưa thấy mã QR trong ảnh. Chọn ảnh rõ hơn và giữ đủ bốn góc của mã.");
+      setOutput(root, output);
+    }
     activeGuard(root, generation); record(tool.id, action);
   }
 
@@ -682,21 +862,40 @@
   const timerState = (tool) => readStore().timers?.[tool.id] || null;
   const saveTimer = (tool, timer) => { const store = readStore(); store.timers = { ...store.timers, [tool.id]: timer }; writeStore(store); };
   function freshTimer(root, tool, phase = "focus") { const focusMinutes = Math.max(1, Math.min(720, Number(value(root, "minutes")) || 25)), breakMinutes = Math.max(1, Math.min(180, Number(value(root, "break-minutes")) || 5)), durationMs = tool.id === "stopwatch" ? 0 : (phase === "break" ? breakMinutes : focusMinutes) * 60000; return { version: 1, status: "idle", phase, focusMinutes, breakMinutes, durationMs, remainingMs: durationMs, elapsedMs: 0, anchor: null, laps: [] }; }
-  function timerSnapshot(timer, isStopwatch, now = Date.now()) { const passed = timer.status === "running" ? Math.max(0, now - timer.anchor) : 0; const elapsedMs = Math.max(0, timer.elapsedMs + passed), remainingMs = Math.max(0, timer.remainingMs - passed); return { ...timer, elapsedMs, remainingMs, anchor: timer.status === "running" ? now : null, status: !isStopwatch && remainingMs === 0 && timer.status === "running" ? "complete" : timer.status }; }
+  function timerSnapshot(timer, isStopwatch, now = Date.now()) {
+    const sinceAnchor = timer.status === "running" ? Math.max(0, now - timer.anchor) : 0;
+    const passed = isStopwatch ? sinceAnchor : Math.min(sinceAnchor, timer.remainingMs);
+    const remainingMs = Math.max(0, timer.remainingMs - passed);
+    const status = !isStopwatch && remainingMs === 0 && timer.status === "running" ? "complete" : timer.status;
+    return { ...timer, elapsedMs: timer.elapsedMs + passed, remainingMs, anchor: status === "running" ? now : null, status };
+  }
   const formatDuration = (ms) => { const seconds = Math.floor(Math.max(0, ms) / 1000), hours = Math.floor(seconds / 3600), minutes = hours ? Math.floor(seconds / 60) % 60 : Math.floor(seconds / 60); return `${hours ? `${String(hours).padStart(2, "0")}:` : ""}${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; };
   function paintTimer(root, tool) {
     const display = root.querySelector("[data-ut-timer]"); if (!display) return; const timer = timerState(tool) || freshTimer(root, tool), snapshot = timerSnapshot(timer, tool.id === "stopwatch");
-    display.textContent = formatDuration(tool.id === "stopwatch" ? snapshot.elapsedMs : snapshot.remainingMs);
-    const phase = root.querySelector("[data-ut-phase]"); if (phase) phase.textContent = `${tool.id === "pomodoro" ? snapshot.phase === "break" ? "Nghỉ ngơi" : "Tập trung" : tool.name} · ${{ idle: "Sẵn sàng", running: "Đang chạy", paused: "Tạm dừng", complete: "Hoàn thành" }[snapshot.status]}`;
-    const laps = root.querySelector("[data-ut-laps]"); if (laps) laps.innerHTML = (timer.laps || []).map((ms, index) => `<div>Vòng ${index + 1}: ${formatDuration(ms)}.${String(Math.floor(ms % 1000)).padStart(3, "0")}</div>`).join("");
-    if (snapshot.status === "complete") { clearInterval(runtime.timer); runtime.timer = null; }
+    display.textContent = formatDuration(tool.id === "stopwatch" ? snapshot.elapsedMs : Math.ceil(snapshot.remainingMs / 1000) * 1000);
+    const phase = root.querySelector("[data-ut-phase]");
+    if (phase) {
+      const label = `${tool.id === "pomodoro" ? snapshot.phase === "break" ? "Nghỉ ngơi" : "Tập trung" : tool.name} · ${{ idle: "Sẵn sàng", running: "Đang chạy", paused: "Tạm dừng", complete: "Hoàn thành" }[snapshot.status]}`;
+      if (phase.textContent !== label) phase.textContent = label;
+    }
+    const laps = root.querySelector("[data-ut-laps]");
+    if (laps && laps.childElementCount !== (timer.laps || []).length) laps.innerHTML = (timer.laps || []).map((ms, index) => `<div>Vòng ${index + 1}: ${formatDuration(ms)}.${String(Math.floor(ms % 1000)).padStart(3, "0")}</div>`).join("");
+    if (snapshot.status === "complete") {
+      clearInterval(runtime.timer);
+      runtime.timer = null;
+      if (timer.status === "running") {
+        try { saveTimer(tool, snapshot); }
+        catch { setOutput(root, "Đã hết giờ. Trình duyệt chưa lưu được trạng thái hoàn thành.", "error"); }
+      }
+    }
+    return snapshot.status;
   }
-  function startTimerPaint(root, tool) { clearInterval(runtime.timer); runtime.timer = null; paintTimer(root, tool); const timer = timerState(tool); if (!document.hidden && timer?.status === "running" && (tool.id === "stopwatch" || timerSnapshot(timer, false).remainingMs > 0)) runtime.timer = setInterval(() => { try { guardScope(); paintTimer(root, tool); } catch { clearInterval(runtime.timer); runtime.timer = null; } }, 1000); }
+  function startTimerPaint(root, tool) { clearInterval(runtime.timer); runtime.timer = null; if (paintTimer(root, tool) === "running" && !document.hidden) runtime.timer = setInterval(() => { try { guardScope(); paintTimer(root, tool); } catch { clearInterval(runtime.timer); runtime.timer = null; } }, 1000); }
   function runTimer(root, tool, action) {
     if (action === "focus-toggle") { root.classList.toggle("ut-focus-active"); return; }
     let timer = timerSnapshot(timerState(tool) || freshTimer(root, tool), tool.id === "stopwatch");
     if (action === "timer-reset") timer = freshTimer(root, tool, timer.phase);
-    else if (action === "timer-pause" || action === "focus-stop") { timer.status = timer.status === "complete" ? "complete" : "paused"; timer.anchor = null; if (action === "focus-stop") root.classList.remove("ut-focus-active"); }
+    else if (action === "timer-pause" || action === "focus-stop") { if (timer.status === "running") timer.status = "paused"; timer.anchor = null; if (action === "focus-stop") root.classList.remove("ut-focus-active"); }
     else if (action === "timer-start") { if (["idle", "complete"].includes(timer.status)) timer = freshTimer(root, tool, timer.phase); timer.status = "running"; timer.anchor = Date.now(); }
     else if (action === "timer-break") timer = freshTimer(root, tool, timer.phase === "break" ? "focus" : "break");
     else if (action === "timer-lap") { if (tool.id !== "stopwatch" || timer.elapsedMs <= 0) throw new Error("Chạy stopwatch trước khi ghi vòng."); timer.laps = [...(timer.laps || []), timer.elapsedMs].slice(-100); }
@@ -725,7 +924,7 @@
 
   function captureSessionDraft() { const toolId = runtime.root?.dataset?.utTool; if (!toolId || !runtime.scope || privateFormTools.has(toolId)) return; const fields = {}; for (const field of runtime.root.querySelectorAll("input[name], textarea[name], select[name]")) { if (field.type === "file" || field.type === "password") continue; fields[field.name] = field.type === "checkbox" ? field.checked : String(field.value || "").slice(0, toolId === "json-viewer" ? 2000000 : 100000); } sessionDrafts.set(`${runtime.scope}:${toolId}`, { fields, editId: runtime.editId, editStamp: runtime.editStamp, calendarCursor: runtime.calendarCursor?.getTime() || null }); }
   function restoreSessionDraft(root, tool) { if (privateFormTools.has(tool.id)) return; const saved = sessionDrafts.get(`${runtime.scope}:${tool.id}`); if (!saved) return; for (const [name, value] of Object.entries(saved.fields)) { const field = root.querySelector(`[name="${name}"]`); if (!field) continue; if (field.type === "checkbox") field.checked = value; else field.value = value; } runtime.editId = saved.editId; runtime.editStamp = saved.editStamp || null; if (saved.calendarCursor) runtime.calendarCursor = new Date(saved.calendarCursor); const status = root.querySelector("[data-ut-edit-status]"); if (status && saved.editId) status.textContent = "Tiếp tục sửa bản nháp trong phiên này"; }
-  function cleanup() { captureSessionDraft(); if (["hash-generator", "password-toolkit"].includes(runtime.root?.dataset.utTool)) { const root = runtime.root; for (const name of ["source", "hash-file", "hash-expected"]) { const input = root.querySelector(`[name="${name}"]`); if (input) input.value = ""; } if (root.dataset.utTool === "hash-generator") clearHashResult(root, "Đã đóng phiên hash và bỏ dữ liệu trong giao diện."); else clearPasswords(root); } runtime.controller?.abort(); runtime.cancelWorker?.(); clearInterval(runtime.timer); clearInterval(runtime.clock); clearTimeout(runtime.previewTimer); runtime.cleanup.splice(0).forEach((fn) => fn()); runtime.timer = null; runtime.clock = null; runtime.controller = null; runtime.root = null; runtime.scope = null; runtime.editId = null; runtime.editStamp = null; runtime.jsonData = undefined; runtime.apiResponse = null; runtime.calendarCursor = null; runtime.csvData = null; runtime.csvPage = 0; runtime.regexResult = null; runtime.regexPage = 0; runtime.hashResult = null; runtime.hashRevision++; runtime.passwords = []; runtime.passwordsVisible = false; runtime.logs = []; runtime.generation++; }
+  function cleanup() { if (qrSession) stopQR(qrSession.root); captureSessionDraft(); if (["hash-generator", "password-toolkit"].includes(runtime.root?.dataset.utTool)) { const root = runtime.root; for (const name of ["source", "hash-file", "hash-expected"]) { const input = root.querySelector(`[name="${name}"]`); if (input) input.value = ""; } if (root.dataset.utTool === "hash-generator") clearHashResult(root, "Đã đóng phiên hash và bỏ dữ liệu trong giao diện."); else clearPasswords(root); } runtime.controller?.abort(); runtime.cancelWorker?.(); clearInterval(runtime.timer); clearInterval(runtime.clock); clearTimeout(runtime.previewTimer); runtime.cleanup.splice(0).forEach((fn) => fn()); runtime.timer = null; runtime.clock = null; runtime.controller = null; runtime.root = null; runtime.scope = null; runtime.editId = null; runtime.editStamp = null; runtime.jsonData = undefined; runtime.apiResponse = null; runtime.calendarCursor = null; runtime.csvData = null; runtime.csvPage = 0; runtime.regexResult = null; runtime.regexPage = 0; runtime.hashResult = null; runtime.hashRevision++; runtime.passwords = []; runtime.passwordsVisible = false; runtime.logs = []; runtime.generation++; }
   function mount(host, options = {}) {
     cleanup();
     const tool = byId.get(options.toolId) || byName.get(options.name) || byId.get(slug(options.toolId || options.name));
@@ -741,19 +940,19 @@
     if (tool.id === "json-viewer") { try { paintJSON(root); } catch (error) { setOutput(root, error.message, "error"); } }
     if (tool.id === "markdown-editor") { try { paintMarkdown(root); } catch (error) { setOutput(root, error.message, "error"); } }
     const paintClock = () => { if (tool.id !== "clock") return; const zone = value(root, "timezone") || "Asia/Ho_Chi_Minh"; root.querySelector("[data-ut-clock]").textContent = new Date().toLocaleTimeString(root.lang === "en" ? "en-US" : "vi-VN", { timeZone: zone }); root.querySelector("[data-ut-date]").textContent = `${new Date().toLocaleDateString(root.lang === "en" ? "en-US" : "vi-VN", { dateStyle: "full", timeZone: zone })} · ${zone}`; };
-    const tickVisible = () => { clearInterval(runtime.clock); runtime.clock = null; if (tool.id === "clock") { paintClock(); if (!document.hidden) runtime.clock = setInterval(paintClock, 1000); } if (tool.id === "reminder" && !document.hidden) { checkReminders(root); runtime.clock = setInterval(() => checkReminders(root), 30000); } if (["pomodoro", "stopwatch", "countdown", "focus-mode"].includes(tool.id)) startTimerPaint(root, tool); };
+    const tickVisible = () => { if (tool.id === "qr-scanner" && document.hidden && qrSession?.root === root) { stopQR(root); const status = root.querySelector("[data-ut-status]"); status.textContent = "Camera đã tắt khi tab bị ẩn. Bạn có thể mở lại hoặc chọn ảnh QR."; status.dataset.state = "idle"; } clearInterval(runtime.clock); runtime.clock = null; if (tool.id === "clock") { paintClock(); if (!document.hidden) runtime.clock = setInterval(paintClock, 1000); } if (tool.id === "reminder" && !document.hidden) { checkReminders(root); runtime.clock = setInterval(() => checkReminders(root), 30000); } if (["pomodoro", "stopwatch", "countdown", "focus-mode"].includes(tool.id)) startTimerPaint(root, tool); };
     tickVisible();
     const onClick = async (event) => {
       const node = event.target.closest("button"); if (!node) return;
       const action = node.dataset.utAction; const managed = action || node.dataset.utRecordToggle || node.dataset.utRecordDelete || node.dataset.utRecordEdit || node.dataset.utRecordMove || node.dataset.utClipboardRestore || node.dataset.utClipboardDelete || node.dataset.utPreset || node.dataset.utJsonPath !== undefined || node.dataset.utJsonValue !== undefined || node.dataset.utApiTab || node.dataset.utMdInsert || node.dataset.utCalendarDay || node.dataset.utReminderSnooze || node.dataset.utDevMode || node.dataset.utRegexFlag || node.dataset.utPasswordCopy !== undefined; if (!managed) return;
-      event.preventDefault(); event.stopPropagation(); if (node.disabled) return; const clickGeneration = runtime.generation, status = root.querySelector("[data-ut-status]"); status.textContent = root.lang === "en" ? "Working…" : "Đang xử lý..."; status.dataset.state = "running"; node.disabled = true;
+      event.preventDefault(); event.stopPropagation(); if (node.disabled) return; const clickGeneration = runtime.generation, status = root.querySelector("[data-ut-status]"); status.textContent = root.lang === "en" ? "Working…" : "Đang xử lý..."; status.dataset.state = "running"; const restoreFocus = document.activeElement === node; node.disabled = true;
       try {
         guardScope(); const key = recordKey(tool), current = rows(key), id = node.dataset.utRecordToggle || node.dataset.utRecordDelete || node.dataset.utRecordEdit || node.dataset.utRecordMove;
         if (id) {
           const item = current.find((entry) => entry.id === id); if (!item) throw new Error("Mục không còn tồn tại.");
           if (node.dataset.utRecordEdit) { runtime.editId = id; runtime.editStamp = String(item.revision || item.updatedAt || item.at || ""); for (const name of ["title", "meta", "date", "column", "priority", "tags", "duration", "location"]) { const input = root.querySelector(`[name="${name}"]`); if (input) input.value = name === "tags" ? (item.tags || []).join(", ") : name === "date" && item.date && Number.isFinite(new Date(item.date).getTime()) ? localDatetime(new Date(item.date)) : item[name] || ({ column: "backlog", priority: "normal", duration: "60" }[name] || ""); } const editStatus = root.querySelector("[data-ut-edit-status]"); if (editStatus) editStatus.textContent = `Đang sửa: ${item.title}`; root.querySelector('[name="title"]')?.focus(); }
           else { let updated = current; if (node.dataset.utRecordDelete) updated = current.filter((entry) => entry.id !== id); else if (node.dataset.utRecordMove) { const index = current.findIndex((entry) => entry.id === id), next = index + (node.dataset.utDirection === "up" ? -1 : 1); if (next >= 0 && next < current.length) { updated = current.slice(); [updated[index], updated[next]] = [updated[next], updated[index]]; } } else updated = current.map((entry) => entry.id === id ? { ...entry, done: !entry.done, read: !entry.read, column: entry.done ? "backlog" : "done", revision: (Number(entry.revision) || 0) + 1, updatedAt: new Date().toISOString() } : entry); saveRows(key, updated); renderList(root, tool); record(tool.id, node.dataset.utRecordDelete ? "delete" : node.dataset.utRecordMove ? "reorder" : "toggle"); }
-        } else if (node.dataset.utJsonPath !== undefined || node.dataset.utJsonValue !== undefined) { if (!navigator.clipboard?.writeText) throw new Error("Clipboard cần HTTPS và hỗ trợ trình duyệt."); const path = node.dataset.utJsonPath ?? node.dataset.utJsonValue; const source = value(root, "source"); if (source.length > 2000000) throw new Error("JSON vượt giới hạn."); const parsed = JSON.parse(source); const resolved = jsonPointerValue(parsed, path); await navigator.clipboard.writeText(node.dataset.utJsonPath !== undefined ? path : JSON.stringify(resolved, null, 2)); }
+        } else if (node.dataset.utJsonPath !== undefined || node.dataset.utJsonValue !== undefined) { if (!navigator.clipboard?.writeText) throw new Error("Clipboard cần HTTPS và hỗ trợ trình duyệt."); const path = node.dataset.utJsonPath ?? node.dataset.utJsonValue; const parsed = parseToolJSON(value(root, "source")); const resolved = jsonPointerValue(parsed, path); await navigator.clipboard.writeText(node.dataset.utJsonPath !== undefined ? path : stringifyToolJSON(resolved, 2)); }
         else if (node.dataset.utPasswordCopy !== undefined) { const index = Number(node.dataset.utPasswordCopy); if (!Number.isInteger(index) || index < 0 || index >= runtime.passwords.length) throw new Error("Mật khẩu không còn trong phiên hiện tại."); if (!navigator.clipboard?.writeText) throw new Error("Clipboard cần HTTPS và hỗ trợ trình duyệt."); await navigator.clipboard.writeText(runtime.passwords[index]); }
         else if (node.dataset.utDevMode) { const mode = node.dataset.utDevMode; if (!["csv", "text"].includes(mode)) throw new Error("Engine không hỗ trợ."); root.dataset.devMode = mode; root.querySelectorAll("[data-ut-dev-panel]").forEach((panel) => { panel.hidden = panel.dataset.utDevPanel !== mode; }); root.querySelectorAll("[data-ut-dev-mode]").forEach((button) => button.setAttribute?.("aria-pressed", String(button.dataset.utDevMode === mode))); }
         else if (node.dataset.utRegexFlag) { const flag = node.dataset.utRegexFlag; if (!"gimsud".includes(flag) || flag.length !== 1) throw new Error("Cờ không hỗ trợ."); const input = root.querySelector('[name="flags"]'); input.value = input.value.includes(flag) ? input.value.replace(flag, "") : `${input.value}${flag}`; clearRegexResult(root); paintRegexFlags(root); }
@@ -766,11 +965,11 @@
         else if (node.dataset.utPreset) { root.querySelector('[name="minutes"]').value = node.dataset.utPreset; root.querySelector('[name="break-minutes"]').value = { 25: 5, 45: 15, 50: 10, 90: 20 }[node.dataset.utPreset]; runTimer(root, tool, "timer-reset"); }
         else await runAction(root, tool, action);
         if (runtime.root === root && runtime.generation === clickGeneration && status.dataset.state === "running") { status.textContent = root.lang === "en" ? "Done" : "Hoàn thành"; status.dataset.state = "success"; }
-      } catch (error) { if (runtime.root === root && runtime.generation === clickGeneration) setOutput(root, error?.name === "AbortError" ? "Đã hủy tác vụ." : error?.message || "Không thể hoàn thành.", "error"); } finally { node.disabled = false; }
+      } catch (error) { if (runtime.root === root && runtime.generation === clickGeneration) setOutput(root, error?.name === "AbortError" ? "Đã hủy tác vụ." : error?.message || "Không thể hoàn thành.", "error"); } finally { node.disabled = false; if (restoreFocus && runtime.root === root && runtime.generation === clickGeneration && node.isConnected && !node.closest("[hidden]") && document.activeElement === document.body) node.focus(); }
     };
     const onChange = (event) => { try { guardScope(); if (tool.id === "hash-generator" && event.target.name === "hash-expected") { const compare = root.querySelector("[data-ut-hash-compare]"), status = root.querySelector("[data-ut-status]"); compare.textContent = "Digest mong đợi đã thay đổi. Bấm Đối chiếu checksum để kiểm tra lại."; delete compare.dataset.state; status.textContent = "Chưa đối chiếu digest mong đợi hiện tại."; status.dataset.state = "idle"; } if (tool.id === "hash-generator" && ["source", "hash-file", "hash-source", "algorithm", "encoding"].includes(event.target.name)) clearHashResult(root); if (tool.id === "password-toolkit" && ["length", "password-count", "uppercase", "lowercase", "numbers", "symbols", "exclude-ambiguous"].includes(event.target.name)) clearPasswords(root); if (["record-search", "record-state", "record-sort", "calendar-view"].includes(event.target.name)) renderList(root, tool); if (tool.id === "dev-utilities" && ["csv-search", "csv-header"].includes(event.target.name)) { runtime.csvPage = 0; paintCSV(root); } if (tool.id === "dev-utilities" && ["csv-source", "csv-delimiter", "csv-file", "csv-encoding", "csv-json", "csv-header"].includes(event.target.name)) { runtime.csvRevision++; if (["csv-source", "csv-delimiter"].includes(event.target.name)) { runtime.csvData = null; runtime.csvPage = 0; const summary = root.querySelector("[data-ut-csv-summary]"); if (summary) summary.textContent = "Nguồn đã thay đổi · đọc lại để cập nhật"; const table = root.querySelector("[data-ut-csv-table]"); if (table) table.innerHTML = '<p class="ut-empty">Bấm Đọc bảng CSV để xem bản hiện tại.</p>'; } } if (tool.id === "regex-playground" && ["pattern", "flags", "source", "replacement"].includes(event.target.name)) { clearRegexResult(root); paintRegexFlags(root); } if (event.target.name === "timezone") paintClock(); if (tool.id === "json-viewer" && event.target.name === "json-search") paintJSON(root); if (tool.id === "json-viewer" && event.target.name === "source") runtime.jsonData = undefined; if (tool.id === "markdown-editor" && ["source", "md-live"].includes(event.target.name) && root.querySelector('[name="md-live"]')?.checked) { clearTimeout(runtime.previewTimer); runtime.previewTimer = setTimeout(() => { if (runtime.root !== root || document.hidden) return; try { guardScope(); paintMarkdown(root); } catch (error) { setOutput(root, error.message, "error"); } }, 180); } if (event.target.dataset.utRecordColumn) { const column = event.target.value; if (!COLUMNS[column]) throw new Error("Cột không hợp lệ."); saveRows(tool.id, rows(tool.id).map((item) => item.id === event.target.dataset.utRecordColumn ? { ...item, column, done: column === "done", revision: (Number(item.revision) || 0) + 1, updatedAt: new Date().toISOString() } : item)); renderList(root, tool); record(tool.id, "move-column"); } } catch (error) { setOutput(root, error.message, "error"); } };
     const onContext = (event) => { if (tool.id !== "context-menu" || root.dataset.contextEnabled !== "true") return; event.preventDefault(); const menu = root.querySelector("[data-ut-context]"), bounds = root.getBoundingClientRect(); menu.hidden = false; menu.style.left = `${Math.max(0, Math.min((event.clientX || bounds.left) - bounds.left, root.clientWidth - 190))}px`; menu.style.top = `${Math.max(0, (event.clientY || bounds.top) - bounds.top)}px`; };
-    const onKey = (event) => { if (event.key === "Escape") { for (const selector of ["[data-ut-context]", "[data-ut-toolbar]", "[data-ut-floating]"]) { const element = root.querySelector(selector); if (element) element.hidden = true; } root.classList.remove("ut-focus-active"); } if (event.key === "F10" && event.shiftKey) { onContext(event); root.querySelector("[data-ut-context] button")?.focus(); } const handle = event.target.closest("[data-ut-handle]"); if (handle && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); const toolbar = root.querySelector("[data-ut-toolbar]"); moveToolbar(toolbar.offsetLeft + (event.key === "ArrowRight" ? 15 : event.key === "ArrowLeft" ? -15 : 0), toolbar.offsetTop + (event.key === "ArrowDown" ? 15 : event.key === "ArrowUp" ? -15 : 0)); } };
+    const onKey = (event) => { if (event.key === "Escape") { const menu = root.querySelector("[data-ut-context]"); const returnFocus = menu && !menu.hidden; for (const selector of ["[data-ut-context]", "[data-ut-toolbar]", "[data-ut-floating]"]) { const element = root.querySelector(selector); if (element) element.hidden = true; } root.classList.remove("ut-focus-active"); if (returnFocus) root.querySelector('[data-ut-action="context-toggle"]')?.focus(); } if (event.key === "F10" && event.shiftKey) { onContext(event); root.querySelector("[data-ut-context] button")?.focus(); } const handle = event.target.closest("[data-ut-handle]"); if (handle && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); const toolbar = root.querySelector("[data-ut-toolbar]"); moveToolbar(toolbar.offsetLeft + (event.key === "ArrowRight" ? 15 : event.key === "ArrowLeft" ? -15 : 0), toolbar.offsetTop + (event.key === "ArrowDown" ? 15 : event.key === "ArrowUp" ? -15 : 0)); } };
     const moveToolbar = (x, y) => { const toolbar = root.querySelector("[data-ut-toolbar]"); if (toolbar) { toolbar.style.right = "auto"; toolbar.style.left = `${Math.max(0, Math.min(x, root.clientWidth - toolbar.offsetWidth))}px`; toolbar.style.top = `${Math.max(0, Math.min(y, root.clientHeight - toolbar.offsetHeight))}px`; } };
     let drag = null;
     const onPointer = (event) => { const handle = event.target.closest("[data-ut-handle]"); if (!handle) return; const toolbar = root.querySelector("[data-ut-toolbar]"); drag = { x: event.clientX - toolbar.offsetLeft, y: event.clientY - toolbar.offsetTop, pointer: event.pointerId }; handle.setPointerCapture?.(event.pointerId); event.preventDefault(); };
@@ -781,7 +980,7 @@
     const onDrop = (event) => { const target = event.target.closest("[data-ut-drop]"); if (!target) return; event.preventDefault(); try { guardScope(); const id = event.dataTransfer.getData("text/plain"), column = target.dataset.utDrop; if (!COLUMNS[column] || !rows(tool.id).some((item) => item.id === id)) return; saveRows(tool.id, rows(tool.id).map((item) => item.id === id ? { ...item, column, done: column === "done", revision: (Number(item.revision) || 0) + 1, updatedAt: new Date().toISOString() } : item)); renderList(root, tool); record(tool.id, "move-column"); } catch (error) { setOutput(root, error.message, "error"); } };
     const onRuntimeError = (event) => { if (SENSITIVE.test(String(event.message || event.reason?.message || ""))) return; runtime.logs.unshift({ at: new Date().toISOString(), kind: event.type, message: String(event.message || event.reason?.message || "Lỗi không có thông điệp").slice(0, 500) }); runtime.logs = runtime.logs.slice(0, 100); };
     const onAuth = () => { if (runtime.scope !== accountScope()) { cleanup(); root.innerHTML = '<p class="ut-empty">Tài khoản đã thay đổi. Mở lại công cụ để tiếp tục.</p>'; } };
-    const onStorage = (event) => { if (event.key !== storeKey() || runtime.root !== root || runtime.scope !== accountScope()) return; try { renderList(root, tool); renderDashboard(root); const current = rows(recordKey(tool)).find((item) => item.id === runtime.editId); if (runtime.editId && (!current || String(current.revision || current.updatedAt || current.at || "") !== runtime.editStamp)) { const status = root.querySelector("[data-ut-status]"); status.dataset.state = "error"; status.textContent = "Mục đang sửa thay đổi ở tab khác. Bản nháp được giữ; xuất bản sao trước khi mở lại."; } } catch (error) { setOutput(root, error.message, "error"); } };
+    const onStorage = (event) => { if (event.key !== storeKey() || runtime.root !== root || runtime.scope !== accountScope()) return; try { renderList(root, tool); renderDashboard(root); renderClipboard(root); if (root.querySelector("[data-ut-timer]")) startTimerPaint(root, tool); const current = rows(recordKey(tool)).find((item) => item.id === runtime.editId); if (runtime.editId && (!current || String(current.revision || current.updatedAt || current.at || "") !== runtime.editStamp)) { const status = root.querySelector("[data-ut-status]"); status.dataset.state = "error"; status.textContent = "Mục đang sửa thay đổi ở tab khác. Bản nháp được giữ; xuất bản sao trước khi mở lại."; } } catch (error) { setOutput(root, error.message, "error"); } };
     const bindings = [["click", onClick], ["input", onChange], ["change", onChange], ["contextmenu", onContext], ["keydown", onKey], ["pointerdown", onPointer], ["pointermove", onMove], ["pointerup", onPointerEnd], ["pointercancel", onPointerEnd], ["dragstart", onDrag], ["dragover", onDragOver], ["drop", onDrop]];
     bindings.forEach(([name, fn]) => root.addEventListener(name, fn)); document.addEventListener("visibilitychange", tickVisible); global.addEventListener?.("hh:auth-change", onAuth); global.addEventListener?.("storage", onStorage);
     if (["console-log-viewer", "error-monitor"].includes(tool.id)) { global.addEventListener?.("error", onRuntimeError); global.addEventListener?.("unhandledrejection", onRuntimeError); runtime.cleanup.push(() => global.removeEventListener?.("error", onRuntimeError), () => global.removeEventListener?.("unhandledrejection", onRuntimeError)); }
@@ -814,7 +1013,7 @@
         if (copy.column && !Object.prototype.hasOwnProperty.call(COLUMNS, copy.column) || copy.priority && !["high", "normal", "low"].includes(copy.priority)) throw new Error("Trạng thái/ưu tiên backup không hợp lệ.");
         for (const name of ["date", "at", "updatedAt", "notifiedFor"]) if (copy[name] && !Number.isFinite(new Date(copy[name]).getTime())) throw new Error("Ngày backup không hợp lệ.");
         if (key === "calendar" && copy.duration !== undefined && (copy.duration < 5 || copy.duration > 1440)) throw new Error("Thời lượng backup không hợp lệ.");
-        if (key === "bookmark") validPublicURL(copy.meta); if (key === "pinned-tools" && !byName.has(copy.title)) throw new Error("Công cụ ghim trong backup không tồn tại.");
+        if (key === "bookmark") validPublicURL(copy.meta); if (key === "pinned-tools" && !availableTools().some((tool) => tool.name === copy.title)) throw new Error("Công cụ ghim trong backup không tồn tại.");
         return copy;
       });
     }
