@@ -10,9 +10,9 @@ function luminance(hex) {
   });
   return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
 }
-test("all 209 destinations have individual gameplay artwork and isolated SVG namespaces", () => {
+test("209 legacy destinations retain individual vector artwork and isolated SVG namespaces", () => {
   const art = new Set();
-  for (const game of CATALOG) {
+  for (const game of CATALOG.filter(item => item.release !== "atlas")) {
     const body = scenes.illustration(game.id), card = scenes.thumbnail(game.id, "card"), hero = scenes.thumbnail(game.id, "hero");
     assert.ok(body.length > 300, game.id + " has a gameplay subject");
     art.add(body);

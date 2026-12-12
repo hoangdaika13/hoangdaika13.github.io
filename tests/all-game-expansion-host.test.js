@@ -28,9 +28,9 @@ test('zero deck gain stays silent and master volume has bounded explicit control
 test('audio offset changes scheduled sound time, stops prior voices and keeps the engine clock untouched',async()=>{
   const fake=fakeAudio(),host=audio.create(fake.Context),score={clock:0,running:true,revision:1,voices:[{key:1,time:.1}]};await host.enable();host.setOffset(.05);host.sync(score,true);assert.ok(Math.abs(fake.get().nodes[0].startAt-10.05)<1e-9);host.setOffset(-.05);assert.equal(host.activeVoices(),0);host.sync(score,true);assert.ok(Math.abs(fake.get().nodes[1].startAt-10.15)<1e-9);assert.equal(score.clock,0);host.setOffset(1);assert.equal(host.getOffset(),.1);host.destroy();
 });
-test('all209 games, every difficulty and maximum counters survive a complete account round trip',()=>{
+test('all 609 games, every difficulty and maximum counters survive a complete account round trip',()=>{
   const host=require('../all-game.js'),values=new Map(),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},bests={},records={};
-  assert.equal(host.CATALOG.length,209);
+  assert.equal(host.CATALOG.length,609);
   for(const {id} of host.CATALOG){bests[id]={score:1e12,plays:1e9,wins:1e9};for(const difficulty of ['easy','normal','hard'])records[host.recordKey(id,difficulty)]={...bests[id]};}
   const data=host.normalizeData({favorites:host.CATALOG.map(g=>g.id),bests,records});assert.equal(host.save(storage,'atlas',data).ok,true);const raw=values.get(host.keyFor('atlas'));assert.ok(raw.length>50000,'exercise the old limit');assert.ok(raw.length<350000);assert.deepEqual(host.read(storage,'atlas'),data);assert.deepEqual(host.read(storage,'different').favorites,[]);
 });

@@ -189,3 +189,42 @@
 
 /* Merge owns four-direction swipes; the zoomed board keeps native panning. */
 .all-game[data-game=merge][data-board-zoom=false] .ag-board{touch-action:none}
+
+/* Atlas images are real previews. The card owns the label and the link. */
+.ag-poster > .ag-atlas-poster,
+.ag-showcase-card > .ag-atlas-poster,
+.ag-entry-art > .ag-atlas-poster {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.ag-pagination {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  padding:16px 0 6px;
+  color:var(--ag-muted,#b7c6e3);
+}
+.ag-pagination[hidden] { display:none; }
+.ag-pagination button {
+  min-height:44px;
+  padding:7px 13px;
+  border:1px solid #778cb48c;
+  border-radius:11px;
+  background:#192947;
+  color:#f1f6ff;
+  font-weight:700;
+  cursor:pointer;
+}
+.ag-pagination button:hover:not(:disabled) { border-color:#9af4ff; background:#253d66; }
+.ag-pagination button:disabled { cursor:default; color:#abb6d0; background:#17233a; }
+.ag-pagination button:focus-visible { outline:3px solid #9af4ff; outline-offset:3px; }
+.ag-pagination [data-ag-page-label] { flex:0 0 auto; font-variant-numeric:tabular-nums; }
+body:is([data-app-theme="light"],[data-app-theme="basic-light"],[data-app-theme="warm"]) .ag-pagination { color:var(--text-secondary,#374760); }
+@media (forced-colors:active) {
+  .ag-pagination button { border-color:ButtonText; }
+  .ag-pagination button:focus-visible { outline-color:Highlight; }
+}

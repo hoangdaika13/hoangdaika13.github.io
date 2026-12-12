@@ -4,8 +4,8 @@ const catalog=require('../all-game-expansion-catalog.js'),host=require('../all-g
 const bundles=Object.fromEntries([...new Set(catalog.map(g=>g.bundle))].map(name=>[name,require('../all-game-'+name+'.js')]));
 const finite=v=>{if(typeof v==='number')assert.ok(Number.isFinite(v));else if(v&&typeof v==='object')Object.values(v).forEach(finite);};
 test('100 new mechanics in20 lazy bundles preserve all109 existing IDs and supply original artwork',()=>{
-  assert.equal(catalog.length,100);assert.equal(Object.keys(bundles).length,20);assert.equal(new Set(catalog.map(g=>g.id)).size,100);assert.equal(host.CATALOG.length,209);
-  const beforeIDs=host.CATALOG.filter(g=>g.release!=='expansion').map(g=>g.id);assert.equal(beforeIDs.length,109);assert.equal(new Set(beforeIDs).size,109);
+  assert.equal(catalog.length,100);assert.equal(Object.keys(bundles).length,20);assert.equal(new Set(catalog.map(g=>g.id)).size,100);assert.equal(host.CATALOG.filter(game=>game.release!=='atlas').length,209);
+  const beforeIDs=host.CATALOG.filter(g=>g.release!=='expansion'&&g.release!=='atlas').map(g=>g.id);assert.equal(beforeIDs.length,109);assert.equal(new Set(beforeIDs).size,109);
   for(const g of catalog){const engine=bundles[g.bundle].games[g.id];assert.ok(engine,g.id);assert.equal(g.route,'/all-game/'+g.id);assert.ok(g.mechanic.length>20&&g.difference.length>20,g.id+' mechanic comparison');assert.ok(g.closest&&g.closest!==g.id);assert.ok(Array.isArray(g.tags)&&g.tags.length>1);assert.equal(g.release,'expansion');assert.ok(scenes.illustration(g.id).length>300);assert.equal(g.realtime,engine.realtime);}
   for(const bundle of Object.values(bundles))assert.equal(Object.keys(bundle.games).length,5);
 });

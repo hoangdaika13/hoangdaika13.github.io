@@ -1,7 +1,7 @@
 'use strict';
 // Rebuild after authored mission changes. The library never downloads mission data.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const root=path.resolve(__dirname,'..'),catalog=require('../all-game.js').CATALOG,C=require('../all-game-campaign-core.js');
+const root=path.resolve(__dirname,'..'),catalog=require('../all-game.js').CATALOG.filter(game=>game.release!=='atlas'),C=require('../all-game-campaign-core.js');
 const ranges={puzzle:'45–120',learning:'45–120',action:'60–120',story:'90–180',strategy:'90–180',season:'60–120',board:'45–120',music:'30–60',creative:'48–160',coop:'60–120'};
 const rows={};
 for(const game of catalog){const spec=require(path.join(root,'all-game-campaign-'+game.bundle+'.js')).games[game.id];assert.ok(C.validateSpec(spec).ok,game.id);rows[game.id]={model:spec.model,missions:spec.missions.length,chapters:spec.chapters.length,contentVersion:spec.contentVersion||1,renderer:['tenpin-bowling','eight-ball','pottery-wheel'].includes(game.id)?'2D / 3D':game.id==='fortress-weave'?'2.5D':'2D',targetMinutes:ranges[spec.model],timing:'Mục tiêu thiết kế, chưa đo người chơi'};}

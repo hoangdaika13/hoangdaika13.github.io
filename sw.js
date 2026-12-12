@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1105";
+const CACHE = "hh-identity-portal-v1106";
+// Previous release: hh-identity-portal-v1105; ./performance-loader.js?v=758.
 // Previous release: hh-identity-portal-v1104; ./script.js?v=308; ./performance-loader.js?v=757.
 // Previous release: hh-identity-portal-v1103.
 // Previous release: hh-identity-portal-v1102.
@@ -180,6 +181,11 @@ const EONWILD_CINEMATIC_CACHE = "hh-eonwild-cinematic-assets-v1";
 // HH English compatibility: app-shell.css?v=64 script.js?v=179 script.js?v=232 sidebar-navigation-pro.css?v=29 motion-comfort.css?v=1 auth-experience.js?v=9 english-learning.css?v=17 english-learning.js?v=22 english-learning.js?v=24 english-learning.js?v=28 english-learning-os.js?v=7 english-learning-os.css?v=3 english-galaxy.css?v=1 english-galaxy.js?v=2 english-learning-galaxy.css?v=6 english-learning-galaxy.js?v=5 english-vocabulary.css?v=1 english-vocabulary.js?v=2 english-for-everyone.css?v=1 english-for-everyone.js?v=2; current language cockpit loads the versioned Learning OS bundle below.
 const RUNTIME_ASSETS = [
   "./all-game-studio-core.js?v=3",
+  "./all-game-atlas-catalog.js?v=1",
+  "./all-game-atlas-core.js?v=1",
+  "./all-game-atlas-motion.js?v=1",
+  "./all-game-atlas-strategy.js?v=1",
+  "./all-game-atlas-play.js?v=1",
   "./all-game-campaign-catalog.js?v=1",
   "./all-game-campaign-exp-common.js?v=1",
   "./all-game-campaign-studio-runtime.js?v=1",
@@ -219,9 +225,9 @@ const RUNTIME_ASSETS = [
   "./all-game-campaign-strategy-combat.js?v=1",
   "./all-game-campaign-strategy-fields.js?v=1",
   "./all-game-campaign-strategy-table.js?v=1",
-  "./all-game-campaign-core.js?v=1",
+  "./all-game-campaign-core.js?v=2",
   "./all-game-campaign-store.js?v=2",
-  "./all-game-campaign-ui.js?v=2",
+  "./all-game-campaign-ui.js?v=3",
   "./all-game-view-3d.js?v=2",
   "./all-game-studio-art.js?v=1",
   "./all-game-exp-art-play.js?v=2",
@@ -262,7 +268,7 @@ const RUNTIME_ASSETS = [
   "./all-game-pack-puzzles.js?v=5",
   "./all-game-pack-arcade.js?v=5",
   "./all-game-pack-casual.js?v=5",
-  "./all-game.css?v=6",
+  "./all-game.css?v=7",
   "./rubik.css?v=7",
   "./rubik-workspaces.css?v=5",
   "./rubik-scan.css?v=2",
@@ -313,8 +319,8 @@ const RUNTIME_ASSETS = [
   "./rubik-solve-guide.mjs?v=1",
   "./rubik-timing.mjs?v=1",
   "./rubik-media.mjs?v=3",
-  "./all-game-scenes.js?v=5",
-  "./all-game.js?v=6",
+  "./all-game-scenes.js?v=6",
+  "./all-game.js?v=7",
   "./all-game-arcade.js?v=5",
   "./all-game-puzzles.js?v=5",
   "./all-game-adventure.js?v=5",
@@ -441,7 +447,7 @@ const RUNTIME_ASSETS = [
   "./settings-studio.css?v=7",
   "./settings-studio.js?v=9",
   "./vendor/pdf-lib.min.js?v=1.17.1",
-  "./script.js?v=309",
+  "./script.js?v=310",
   "./graphic-design-project-context.js?v=1",
   "./graphic-design-capabilities.js?v=2",
   "./vendor/polygon-clipping-0.15.7.umd.min.js?v=0.15.7",
@@ -1069,12 +1075,12 @@ const CORE = [
   "./config.js?v=10",
   "./platform-orchestrator.js?v=2",
   "./platform-module-bridge.js?v=2",
-  "./performance-loader.js?v=758",
+  "./performance-loader.js?v=759",
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",
   "./auth-platform.js?v=27",
-  "./script.js?v=309"
+  "./script.js?v=310"
 ];
 // Canvas Lite and the simulation/data kernels are a bounded offline install.
 // Babylon/vendor and actual owner-supplied cinematic pack bytes remain runtime

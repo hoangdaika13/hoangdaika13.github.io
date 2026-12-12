@@ -5822,7 +5822,7 @@ function initAppShell() {
         { id: "data-control", title: "Tủ dữ liệu", route: "/phat-phap/data-control", icon: "庫" }
       ]
     },
-    { id: "all-game", label: "All Game", icon: "▦", accent: "#96eaff", route: "/all-game", items: [], pages: [
+    { id: "all-game", label: "All Game", icon: "▦", accent: "#96eaff", route: "/all-game", items: [], get pages() { return [
       { id: "snake", title: "Neon Snake", route: "/all-game/snake" },
       { id: "breakout", title: "Prism Breaker", route: "/all-game/breakout" },
       { id: "star-guard", title: "Star Guard", route: "/all-game/star-guard" },
@@ -5832,8 +5832,8 @@ function initAppShell() {
       { id: "block-drop", title: "Block Drop", route: "/all-game/block-drop" },
       { id: "crate-lab", title: "Crate Lab", route: "/all-game/crate-lab" },
       { id: "orbit-runner", title: "Orbit Runner", route: "/all-game/orbit-runner" },
-      ...(window.HHAllGameCatalog || []).map(game => ({ id: game.id, title: game.title, route: game.route }))
-    ] },
+      ...[...(window.HHAllGameCatalog || []), ...(window.HHAllGameAtlasCatalog || [])].map(game => ({ id: game.id, title: game.title, route: game.route }))
+    ]; } },
     { id: "patin", label: "Patin", icon: "🛼", accent: "#63ead5", route: "/patin", items: [], pages: [
       { id: "home", title: "Trung tâm Patin", route: "/patin" },
       { id: "skills", title: "Thư viện kỹ năng", route: "/patin/skills" },
@@ -7024,7 +7024,7 @@ function initAppShell() {
     patin: "Đang tải thư viện kỹ năng, thiết bị và nhật ký Patin...",
     fortune: "Đang mở không gian Tarot, cung hoàng đạo và nhật ký suy ngẫm...",
     "play-center": "Đang mở HH Play, khôi phục điểm số và chuẩn bị trải nghiệm giải trí cục bộ...",
-    "all-game": "Đang mở All Game và thư viện trò chơi 2D cục bộ...",
+    "all-game": "Đang mở thư viện All Game...",
     rubik: "Đang mở bài học và thư viện công thức Rubik…",
     "eonwild-game": "Đang tái tạo Trái Đất Muôn Thời, lưới sinh thái và vòng đời động vật...",
     draw: "Đang mở Chromatic Studio và chuẩn bị 16 brush engine đa sắc...",
@@ -7910,7 +7910,7 @@ function initAppShell() {
     } else if (route === "/all-game" || route.startsWith("/all-game/")) {
       const gameId = parts[1] || "";
       const gameMeta = groups.find(item => item.id === "all-game")?.pages?.find(item => item.id === gameId);
-      updatePageHeader(gameMeta?.title || "All Game", "Thư viện game 2D: chiến thuật, hành động, giải đố và mô phỏng. Kỷ lục và điểm tiếp tục lưu trên thiết bị theo tài khoản.", route);
+      updatePageHeader(gameMeta?.title || "All Game", "Chơi chiến thuật, hành động, giải đố và mô phỏng. Kỷ lục và điểm tiếp tục lưu trên thiết bị theo tài khoản.", route);
       pageActions.innerHTML = '<button type="button" data-app-route="/all-game">Thư viện game</button><button type="button" data-app-route="/all-game/merge">Ghép số</button><button type="button" data-app-route="/all-game/snake">Neon Snake</button>';
       workspace.innerHTML = '<div data-all-game-host></div>';
       if (window.HHAllGame?.mount) window.HHAllGame.mount(workspace.firstElementChild, { gameId, currentUser: readCurrentAuthUser() });

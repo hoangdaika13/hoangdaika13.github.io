@@ -21,7 +21,8 @@
   };
   const expansion=scope.HHAllGameStudioCatalog||(typeof require==='function'?require('./all-game-studio-catalog.js'):[]);
   const additions=scope.HHAllGameExpansionCatalog||(typeof require==='function'?require('./all-game-expansion-catalog.js'):[]);
-  for(const game of [...expansion,...additions])(families[game.theme]||families.space).push(game.id);
+  const atlas=scope.HHAllGameAtlasCatalog||(typeof require==='function'?require('./all-game-atlas-catalog.js'):[]);
+  for(const game of [...expansion,...additions,...atlas])(families[game.theme]||families.space).push(game.id);
   const expansionArt=scope.HHAllGameExpansionArt||(typeof require==='function'?require('./all-game-expansion-art.js'):null);
   const studioArt=scope.HHAllGameStudioArt||(typeof require==='function'?require('./all-game-studio-art.js'):null);
   const profiles=Object.freeze(Object.fromEntries(Object.entries(families).flatMap(([theme,ids])=>ids.map((id,index)=>[id,Object.freeze({id,theme,variant:index,palette:Object.freeze([...themes[theme]])})]))));
