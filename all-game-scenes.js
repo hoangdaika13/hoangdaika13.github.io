@@ -2,9 +2,9 @@
   // Original vector scenery shared by thumbnails, accessible boards and Canvas.
   // No image requests, hidden renderer, animation loop or change to game physics.
   const themes={
-    space:['#0b1238','#423ab6','#45dcff','#ffd166'],forest:['#092c36','#148574','#78f3ae','#ffca7a'],
-    alpine:['#182d64','#7a65d0','#b8eaff','#ff9bc8'],city:['#141335','#6140b9','#76e6ff','#ff78b2'],
-    river:['#102950','#237eaf','#8df6e0','#ffcf78'],stadium:['#0a2b46','#147c80','#8af1bc','#ffe18a'],
+    space:['#080f30','#45359e','#65defe','#ffd18c'],forest:['#082941','#258273','#97ffce','#ffce83'],
+    alpine:['#132655','#6655aa','#c2e6ff','#ffb1c9'],city:['#1b153c','#63369c','#9bebff','#ff8ac6'],
+    river:['#0c2949','#2685a5','#8bf5e8','#ffce8f'],stadium:['#102745','#34678e','#98f7c7','#ffe096'],
     workshop:['#1a1244','#7344b2','#bb9bff','#ffc472'],temple:['#241946','#7b4bb0','#e7bdff','#ffcf7e'],
     garden:['#103937','#288975','#b9f59a','#ffadcb'],cafe:['#39213c','#a75f75','#ffd1a2','#fff0bb'],
     sea:['#082b4d','#248da8','#90f4ef','#ffb5aa'],solar:['#34204e','#b75a8d','#ffb797','#ffe48a']
@@ -26,14 +26,16 @@
   const expansionArt=scope.HHAllGameExpansionArt||(typeof require==='function'?require('./all-game-expansion-art.js'):null);
   const studioArt=scope.HHAllGameStudioArt||(typeof require==='function'?require('./all-game-studio-art.js'):null);
   const profiles=Object.freeze(Object.fromEntries(Object.entries(families).flatMap(([theme,ids])=>ids.map((id,index)=>[id,Object.freeze({id,theme,variant:index,palette:Object.freeze([...themes[theme]])})]))));
-  const cache=new Map();
+  const cache=new Map(),paintBuffers=new WeakMap();
   function hash(text){let n=2166136261;for(const c of text)n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;}
   function scene(id,alternateTheme){
     const key=id+':'+(themes[alternateTheme]?alternateTheme:'original');if(cache.has(key))return cache.get(key);const original=profiles[id]||profiles['star-guard'],profile=themes[alternateTheme]?Object.assign({},original,{theme:alternateTheme,palette:themes[alternateTheme]}):original,[dark,mid,light,warm]=profile.palette;
     let seed=hash(id);const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),shapes=[];
     const add=(type,values,fill,stroke,width=1)=>shapes.push({type,values,fill,stroke,width});
     const rect=(x,y,w,h,fill,stroke,width)=>add('rect',[x,y,w,h],fill,stroke,width),circle=(x,y,r,fill,stroke,width)=>add('circle',[x,y,r],fill,stroke,width),ellipse=(x,y,rx,ry,fill,stroke,width)=>add('ellipse',[x,y,rx,ry],fill,stroke,width),poly=(points,fill,stroke,width)=>add('polygon',points,fill,stroke,width),line=(x,y,x2,y2,stroke,width=1)=>add('line',[x,y,x2,y2],null,stroke,width);
-    const sunX=540+random()*80;rect(0,0,720,480,'sky');circle(sunX,75,37,warm+'20');circle(sunX,75,22,warm+'b0');
+    const sunX=530+random()*95;rect(0,0,720,480,'sky');
+    circle(sunX,96,223,'skyGlow');circle(sunX,96,61,warm+'16');circle(sunX,96,27,warm+'ac');
+    ellipse(sunX-178,180,231,39,light+'10');ellipse(sunX+16,208,170,27,warm+'13');
     const theme=profile.theme;
     if(['space','city','temple','workshop'].includes(theme))for(let i=0;i<24;i++)circle(random()*720,random()*290,.6+random()*1.5,light+(i%3?'70':'d0'));
     if(['forest','alpine','river','garden','sea','solar'].includes(theme)){
@@ -81,20 +83,63 @@
     else if(id==='stack-tower'||id==='towers-hanoi'){for(let i=0;i<5;i++)rect(275+i*9,390-i*20,170-i*18,17,i%2?light+'85':warm+'90',light+'65');}
     else if(id==='coin-catcher'){for(let i=0;i<5;i++){circle(175+i*85,115+i%3*35,12,warm,light,2);line(175+i*85,107+i%3*35,175+i*85,123+i%3*35,dark,2);}}
     else if(!['space','cafe'].includes(theme)){ellipse(px,392,27,7,dark+'85');circle(px,365,18,light+'55',light+'90',2);line(px-10,365,px+10,365,warm,2);line(px,355,px,375,warm,2);}
-    const gradients={sky:[dark,mid,dark],ground:[mid,dark,dark],water:[mid,dark,light],planet:[warm,mid,dark]};
-    const result={profile,shapes,gradients,backgroundCount};cache.set(key,result);return result;
+    const gradients={sky:[dark,mid,dark],ground:[mid,dark,dark],water:[mid,dark,light],planet:[warm,mid,dark],skyGlow:[warm+'87',light+'27',dark+'00']};
+    const result={profile,shapes,gradients,backgroundCount};
+    if(cache.size>=200)cache.delete(cache.keys().next().value);
+    cache.set(key,result);return result;
+  }
+  const radialFill=fill=>fill==='planet'||fill==='skyGlow';
+  function paintStatic(ctx,data){
+    ctx.save();
+    for(let i=0;i<data.backgroundCount;i++){
+      const {type,values:v,fill,stroke,width}=data.shapes[i];
+      let color=fill;
+      if(data.gradients[fill]){
+        const gradient=radialFill(fill)
+          ?ctx.createRadialGradient(v[0]-v[2]*.22,v[1]-v[2]*.21,v[2]*.05,v[0],v[1],v[2])
+          :ctx.createLinearGradient(0,type==='rect'?v[1]:0,650,480);
+        data.gradients[fill].forEach((c,j)=>gradient.addColorStop(j/2,c));
+        color=gradient;
+      }
+      ctx.beginPath();
+      if(type==='rect')ctx.rect(...v);
+      else if(type==='circle')ctx.arc(...v,0,Math.PI*2);
+      else if(type==='ellipse')ctx.ellipse(...v,0,0,Math.PI*2);
+      else{
+        ctx.moveTo(v[0],v[1]);
+        for(let j=2;j<v.length;j+=2)ctx.lineTo(v[j],v[j+1]);
+        if(type==='polygon')ctx.closePath();
+      }
+      if(color){ctx.fillStyle=color;ctx.fill();}
+      if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}
+    }
+    const shade=ctx.createRadialGradient(358,207,110,360,240,445);
+    shade.addColorStop(0,'#0b18343b');
+    shade.addColorStop(.68,'#080f2b39');
+    shade.addColorStop(1,'#080c22ad');
+    ctx.fillStyle=shade;ctx.fillRect(0,0,720,480);ctx.restore();
   }
   function paint(ctx,id,options={}){
-    const data=scene(id,options.theme);ctx.save();for(const shape of data.shapes.slice(0,data.backgroundCount)){
-      const {type,values:v,fill,stroke,width}=shape;let color=fill;
-      if(data.gradients[fill]){const gradient=fill==='planet'?ctx.createRadialGradient(v[0]-v[2]*.3,v[1]-v[2]*.3,v[2]*.05,v[0],v[1],v[2]):ctx.createLinearGradient(0,type==='rect'?v[1]:0,720,480);data.gradients[fill].forEach((c,i)=>gradient.addColorStop(i/2,c));color=gradient;}
-      ctx.beginPath();if(type==='rect')ctx.rect(...v);else if(type==='circle')ctx.arc(...v,0,Math.PI*2);else if(type==='ellipse')ctx.ellipse(...v,0,0,Math.PI*2);else{ctx.moveTo(v[0],v[1]);for(let i=2;i<v.length;i+=2)ctx.lineTo(v[i],v[i+1]);if(type==='polygon')ctx.closePath();}
-      if(color){ctx.fillStyle=color;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}
-    }ctx.fillStyle='#08132b38';ctx.fillRect(0,0,720,480);ctx.restore();
+    const data=scene(id,options.theme);
+    if(!ctx.canvas||typeof scope.OffscreenCanvas!=='function'||typeof ctx.drawImage!=='function'){
+      paintStatic(ctx,data);
+      return;
+    }
+    // One static image per live context. Engine draws remain on the host's loop.
+    let cached=paintBuffers.get(ctx);
+    if(cached?.data!==data){
+      const image=new scope.OffscreenCanvas(720,480);
+      const painter=image.getContext('2d');
+      if(!painter){paintStatic(ctx,data);return;}
+      paintStatic(painter,data);
+      cached={data,image};
+      paintBuffers.set(ctx,cached);
+    }
+    ctx.drawImage(cached.image,0,0,720,480);
   }
   function backdrop(id,namespace='scene'){
     const {shapes,gradients}=scene(id),prefix='ags-'+(profiles[id]?id:'fallback')+'-'+String(namespace).replace(/[^a-z0-9-]/gi,'');
-    const defs=Object.entries(gradients).map(([name,colors])=>{const radial=name==='planet',tag=radial?'radialGradient':'linearGradient';return`<${tag} id="${prefix}-${name}" ${radial?'cx=".35" cy=".3" r=".7"':'x2="1" y2="1"'}>${colors.map((c,i)=>`<stop offset="${i/2}" stop-color="${c}"/>`).join('')}</${tag}>`;}).join('');
+    const defs=Object.entries(gradients).map(([name,colors])=>{const radial=radialFill(name),tag=radial?'radialGradient':'linearGradient';return`<${tag} id="${prefix}-${name}" ${radial?'cx=".35" cy=".3" r=".7"':'x2="1" y2="1"'}>${colors.map((c,i)=>`<stop offset="${i/2}" stop-color="${c}"/>`).join('')}</${tag}>`;}).join('');
     const body=shapes.map(({type,values:v,fill,stroke,width})=>{
       const attrs=type==='rect'?`x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}"`:type==='circle'?`cx="${v[0]}" cy="${v[1]}" r="${v[2]}"`:type==='ellipse'?`cx="${v[0]}" cy="${v[1]}" rx="${v[2]}" ry="${v[3]}"`:type==='line'?`x1="${v[0]}" y1="${v[1]}" x2="${v[2]}" y2="${v[3]}"`:`points="${v.join(' ')}"`;
       return`<${type} ${attrs} fill="${gradients[fill]?`url(#${prefix}-${fill})`:fill||'none'}"${stroke?` stroke="${stroke}" stroke-width="${width}"`:''}/>`;

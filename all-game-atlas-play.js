@@ -62,7 +62,11 @@
       sky.addColorStop(0, '#111d3c'); sky.addColorStop(1, '#182743');
       ctx.fillStyle = sky; ctx.fillRect(0, 0, 720, 480);
     }
-    roundBox(ctx, 22, 20, 676, 440, '#081326e8', accent + '55', 18);
+    const panel = ctx.createLinearGradient(15, 14, 700, 460);
+    panel.addColorStop(0, '#102039ea');
+    panel.addColorStop(.56, '#13253bd1');
+    panel.addColorStop(1, '#131834e8');
+    roundBox(ctx, 22, 20, 676, 440, panel, accent + '79', 18);
   }
   const boardColors = ['#16463f', '#233c68', '#65462d', '#603952', '#4c386a', '#2a4a38'];
 
@@ -297,15 +301,15 @@
 
   function raceTrack(game, index) {
     const rule = game.rules, identity = raceDesigns.findIndex(row => game.id.endsWith('-' + row[0]));
-    const count = 4 + (index >= 2 ? 2 : 0) + (index === 4 ? 1 : 0);
+    const count = index === 5 ? 8 : index >= 6 ? 9 : 4 + (index >= 2 ? 2 : 0) + Number(index === 4);
     return Array.from({ length: count }, (_, leg) => {
       const good = mod(identity + leg * (index % 2 ? 2 : 1) + index, 3);
       const grade = mod(leg + index * 2 + identity, 5) - 2;
       return {
         good, curve: Math.min(4, rule.curve + mod(leg + index, 3) - 1), grade,
         distance: [12, 15, 19, 13, 16, 21, 14][mod(leg + index, 7)],
-        wet: (leg + index + identity) % 4 === 2,
-        station: leg % 3 === 1 || index === 3 && leg === 0
+        wet: index === 5 ? leg % 3 !== 0 : (leg + index + identity) % 4 === 2,
+        station: index === 6 ? leg % 2 === 0 : leg % 3 === 1 || index === 3 && leg === 0
       };
     });
   }
@@ -328,9 +332,134 @@
     return { speed, damage, fuel, time: section.distance / speed + (!onLine ? .18 : 0), lane };
   }
 
+  const raceSkies = [
+    ["#121d4a", "#845bba", "#ffbd91", "#1b2d54"],
+    ["#11234c", "#416ab3", "#9bdbff", "#183950"],
+    ["#252044", "#ad5784", "#ffd895", "#3d2b53"],
+    ["#0b2846", "#31878e", "#c9f9d4", "#17354d"]
+  ];
+
+  function roadQuad(ctx, points, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+  }
+
+  function drawRace(ctx, state, game, stage) {
+    const rig = game.rules;
+    const remaining = stage.track.slice(Math.min(state.leg, stage.track.length - 1));
+    const upcoming = remaining.slice(0, 5);
+    const [sky, dusk, sun, terrain] = raceSkies[(raceDesigns.findIndex(row => game.id.endsWith("-" + row[0])) + stage.index) % raceSkies.length];
+    const water = rig.water && !rig.ice, horizon = 143;
+    const glow = ctx.createLinearGradient(0, 18, 0, 430);
+    glow.addColorStop(0, sky);
+    glow.addColorStop(.34, dusk);
+    glow.addColorStop(.52, terrain);
+    glow.addColorStop(1, "#071425");
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(20, 20, 680, 440, 18);
+    ctx.clip();
+    ctx.fillStyle = glow;
+    ctx.fillRect(20, 20, 680, 440);
+    const halo = ctx.createRadialGradient(506, 114, 12, 506, 114, 100);
+    halo.addColorStop(0, sun + "a0");
+    halo.addColorStop(1, sun + "00");
+    circle(ctx, 506, 114, 100, halo);
+    circle(ctx, 506, 114, 30, sun + "e8");
+    roadQuad(ctx, [[20, 173], [104, 113], [164, 145], [212, 101], [331, 179], [453, 139], [500, 166], [615, 103], [700, 162], [700, 240], [20, 240]], sky + "bd");
+    roadQuad(ctx, [[20, 192], [106, 162], [179, 178], [268, 150], [388, 196], [512, 169], [608, 181], [700, 151], [700, 460], [20, 460]], terrain);
+    for (let i = 0; i < 12; i++) {
+      const level = 155 + i * i * 1.7;
+      line(ctx, [[20, level], [700, level]], sun + (i % 2 ? "17" : "0d"), 1);
+    }
+
+    const offsets = [0], slopes = [0];
+    for (const [index, part] of upcoming.entries()) {
+      const direction = Math.sign(part.good - 1);
+      offsets.push(offsets[index] + direction * part.curve * 13);
+      slopes.push(slopes[index] + part.grade * 5);
+    }
+    function point(depth, offset) {
+      const row = Math.floor(depth), fraction = depth - row;
+      const blend = values => values[row] + ((values[row + 1] ?? values[row]) - values[row]) * fraction;
+      const distance = 1 / (1 + depth * .65);
+      return [360 + (offset * 199 + blend(offsets)) * distance, horizon + (276 - blend(slopes)) * distance];
+    }
+    function laneSlice(left, right, near, far, fill, stroke) {
+      roadQuad(ctx, [point(near, left), point(near, right), point(far, right), point(far, left)], fill, stroke);
+    }
+
+    for (let i = upcoming.length - 1; i >= 0; i--) {
+      const part = upcoming[i], far = i + 1;
+      laneSlice(-1.6, 1.6, i, far, water ? "#246782" : "#645680");
+      laneSlice(-1.49, 1.49, i, far, water ? "#194761" : part.wet ? "#2d405d" : "#222b43", sun + "79");
+      laneSlice(part.good - 1.47, part.good - .53, i, far, part.wet ? "#25666e" : "#28685f");
+      for (const edge of [-.5, .5]) {
+        laneSlice(edge - .012, edge + .012, i, i + .36, "#edf6ffcb");
+        laneSlice(edge - .012, edge + .012, i + .64, far, "#edf6ffb0");
+      }
+      const marks = ["#ffffff48", "#ffffff30", "#ffffff20"];
+      if (part.wet || water) {
+        for (const [stripe, color] of marks.entries()) {
+          const start = -.9 + stripe * .72;
+          const depth = i + .36 + stripe * .16;
+          line(ctx, [point(depth, start), point(depth, start + .38)], color, 1.6);
+        }
+      }
+      if (part.station) {
+        const [x, y] = point(i + .34, part.good - 1);
+        const scale = 1 / (1 + i * .65);
+        const size = Math.max(15, 37 * scale);
+        roundBox(ctx, x - size / 2, y - size - 7, size, size, "#412d48", "#ffdf8f", 6);
+        text(ctx, "+", x, y - size / 2 - 8, Math.max(13, 22 * scale), "#ffeab3");
+      }
+    }
+
+    const [x, y] = point(.18, state.lane - 1);
+    const paint = water ? "#5edfff" : rig.rail ? "#aab1ff" : rig.slope ? "#ffbb80" : "#80f5b4";
+    const chrome = ctx.createLinearGradient(x, y - 62, x, y + 12);
+    chrome.addColorStop(0, "#effbff");
+    chrome.addColorStop(.28, paint);
+    chrome.addColorStop(1, "#293657");
+    ctx.beginPath(); ctx.ellipse(x, y + 8, 67, 15, 0, 0, Math.PI * 2); ctx.fillStyle = "#0b1224c8"; ctx.fill();
+    if (water) {
+      line(ctx, [[x - 18, y - 4], [x - 56, y + 18]], "#abf8fc9c", 3);
+      line(ctx, [[x + 18, y - 4], [x + 56, y + 18]], "#abf8fc9c", 3);
+    } else {
+      roundBox(ctx, x - 58, y - 27, 19, 36, "#0b101b", "#617695", 6);
+      roundBox(ctx, x + 39, y - 27, 19, 36, "#0b101b", "#617695", 6);
+    }
+    roadQuad(ctx, [[x - 53, y - 29], [x - 31, y - 57], [x + 31, y - 57], [x + 53, y - 29], [x + 46, y + 2], [x - 46, y + 2]], chrome, "#d8ecffb8");
+    roadQuad(ctx, [[x - 28, y - 48], [x + 28, y - 48], [x + 36, y - 29], [x - 36, y - 29]], "#1b2948", "#abc9fd77");
+    roundBox(ctx, x - 46, y - 22, 92, 17, "#293553", "#ffffff24", 5);
+    roundBox(ctx, x - 43, y - 20, 22, 5, "#ff99a5", null, 2);
+    roundBox(ctx, x + 21, y - 20, 22, 5, "#ff99a5", null, 2);
+
+    roundBox(ctx, 36, 34, 325, 60, "#101a34e5", "#d3defc50", 12);
+    text(ctx, rig.rig.toUpperCase(), 53, 54, 18, "#fff8e9", "left");
+    text(ctx, "Đoạn " + Math.min(state.leg + 1, state.target) + "/" + state.target + " · " + (upcoming[0].wet ? "Mặt đường ướt" : "Mặt đường khô"), 53, 76, 14, "#c7dbfc", "left");
+    roundBox(ctx, 128, 410, 464, 35, "#101a34ed", "#d3defc50", 9);
+    const gap = 403 / state.target;
+    for (let i = 0; i < state.target; i++) {
+      const bar = i < state.leg ? "#87edd6" : i === state.leg ? "#ffd685" : "#5e779d";
+      roundBox(ctx, 157 + i * gap, 425, gap - 8, 6, bar, null, 2);
+    }
+    ctx.restore();
+    roundBox(ctx, 20, 20, 680, 440, null, "#b5ccff7a", 18);
+  }
+
   groups.push({
     number: 19, label: 'Đua xe và vượt địa hình', model: 'season', theme: 'stadium', art: 'race',
-    duration: '2–5 phút', input: 'pointer', boardNavigation: false, renderer: '2D', modeCount: 3,
+    duration: '2–5 phút', input: 'pointer', boardNavigation: false, renderer: '2.5D', modeCount: 5,
     controls: 'Chọn làn rồi chọn Phanh, Thả ga hoặc Tăng ga. Mỗi thao tác chạy một đoạn. Đọc độ bám, tốc độ, giờ đến và nhiên liệu trước khi vào cua.',
     games: raceDesigns.map(([id, title, rig, obstacle, closest, difference, rules]) => roster('race',
       [id, title, 'Điều khiển ' + rig + ' và cán đích qua tuyến có ' + obstacle + '.',
@@ -339,11 +468,18 @@
         'Qua đủ các đoạn còn giờ, sức bền và nhiên liệu.', 'Hết giờ hoặc hết sức bền trước đích.', closest, difference],
       { ...rules, rig, obstacle })),
     stages(game) {
-      return ['Tính giờ', 'Giữ nhiên liệu', 'Vòng thử thách'].map((title, mode) => {
-        const index = [0, 3, 4][mode], track = raceTrack(game, index);
-        const budget = [16, 24, 23][mode] - (game.rules.rush || 0);
-        return { index, title, track, budget, startFuel: mode === 1 ? Math.min(game.rules.fuel, 10) : game.rules.fuel,
-          durability: mode === 2 ? 4 : 7, objective: 'Qua ' + track.length + ' đoạn trong ' + budget + ' giây chạy mô phỏng · ' + game.rules.obstacle + '.' };
+      const modes = [
+        { title: 'Tính giờ', index: 0, seconds: 16, durability: 7 },
+        { title: 'Giữ nhiên liệu', index: 3, seconds: 24, durability: 7, supply: 10 },
+        { title: 'Vòng thử thách', index: 4, seconds: 23, durability: 4 },
+        { title: 'Đường mưa', index: 5, seconds: 34, durability: 5, clue: 'Phần lớn mặt đường ướt. Theo làn bám tốt để qua các khúc cua.' },
+        { title: 'Tiếp sức qua đèo', index: 6, seconds: 41, durability: 6, supply: 10, clue: 'Qua các trạm tiếp nhiên liệu sớm và cân sức đến đích.' }
+      ];
+      return modes.map(mode => {
+        const track = raceTrack(game, mode.index);
+        const budget = mode.seconds - (game.rules.rush || 0);
+        return { ...mode, track, budget, startFuel: Math.min(game.rules.fuel, mode.supply ?? game.rules.fuel),
+          objective: 'Qua ' + track.length + ' đoạn trong ' + budget + ' giây chạy mô phỏng. ' + (mode.clue || game.rules.obstacle + '.') };
       });
     },
     create(game, stage, { difficulty }) {
@@ -377,7 +513,9 @@
     },
     describe(state, game, stage) {
       const part = stage.track[Math.min(state.leg, stage.track.length - 1)];
-      return { summary: state.message || stage.objective, stats: [['Vận tốc', state.speed.toFixed(1) + ' m/s'], ['Nhiên liệu', state.fuel],
+      return { summary: state.message || stage.objective,
+        view: { kind: 'race', track: stage.track, vehicle: game.rules.rig, water: Boolean(game.rules.water && !game.rules.ice), rail: Boolean(game.rules.rail) },
+        stats: [['Vận tốc', state.speed.toFixed(1) + ' m/s'], ['Nhiên liệu', state.fuel],
         ['Khúc cua', Math.max(0, part.curve)], ['Làn bám tốt', part.good + 1], ['Mặt đường', part.wet ? 'Ướt' : 'Khô'], ['Độ dốc', part.grade]],
       actions: [
         ...[0, 1, 2].map(i => ({ ...cmd('lane-' + i, 'Làn ' + (i + 1), String(i + 1)), pressed: state.lane === i })),
@@ -385,25 +523,7 @@
       ], touchControls: false, needsFrame: false };
     },
     draw(ctx, state, options, game, stage) {
-      backdrop(ctx, game, options, '#6edbf4');
-      text(ctx, game.rules.rig.toUpperCase(), 360, 57, 22);
-      for (let y = 0; y < 3; y++) {
-        const Y = 123 + y * 83, segment = stage.track[Math.min(state.leg, stage.track.length - 1)];
-        roundBox(ctx, 62, Y, 597, 69, y === segment.good ? '#245953' : '#263c62');
-        line(ctx, [[100, Y + 34], [650, Y + 34]], '#c9e6ff42', 1);
-        stage.track.forEach((part, i) => {
-          const x = 128 + i * 81;
-          if (part.good === y) circle(ctx, x, Y + 34, part.station ? 11 : 5, part.station ? '#ffd177' : palette[0]);
-          else if (part.wet) line(ctx, [[x - 9, Y + 40], [x + 9, Y + 28]], '#7fb9ff', 2);
-          if (state.trace[i] === y) circle(ctx, x, Y + 34, 14, null, '#f4fbff');
-        });
-      }
-      const carY = 123 + state.lane * 83 + 34, carX = 98 + Math.min(state.leg, 6) * 81;
-      roundBox(ctx, carX - 29, carY - 14, 54, 28, '#1d2940', '#e7f5ff', 10);
-      roundBox(ctx, carX - 15, carY - 11, 35, 20, game.rules.water ? '#82b6fc' : '#6df0c8', '#ffffff90', 6);
-      roundBox(ctx, carX - 8, carY - 12, 11, 18, '#223b60', null, 4);
-      for (let i = 0; i < state.target; i++) circle(ctx, 360 - (state.target - 1) * 22 + i * 44, 411, 8, i < state.leg ? '#86ffe1' : '#405477');
-      text(ctx, 'Vòng ' + Math.min(state.leg + 1, state.target) + ' / ' + state.target, 360, 436, 15, '#b7cee5');
+      drawRace(ctx, state, game, stage);
     },
     replay(state, game, stage) {
       let positions = new Map([['start', { ...state, duration: 0 }]]);

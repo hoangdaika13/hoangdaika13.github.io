@@ -33,8 +33,9 @@
   }
   function frame(ctx, s, opt, game, label, footer) {
     scene(ctx, s, opt);
-    rect(ctx, 12, 12, W - 24, H - 24, '#08152b39', '#afcffa45', 19);
-    text(ctx, label, 30, 32, 18, '#eef7ff', 'left', W - 60);
+    rect(ctx, 12, 12, W - 24, H - 24, '#10182e35', colorFor(game) + '65', 19);
+    rect(ctx, 23, 19, W - 46, 29, '#111b35d9', '#e0eeff1d', 8);
+    text(ctx, label, 36, 33, 18, '#f3f7ff', 'left', W - 72);
     if (footer) text(ctx, footer, 30, H - 19, 16, '#d0e5ff', 'left', W - 60);
   }
 

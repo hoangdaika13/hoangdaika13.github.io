@@ -9,7 +9,7 @@ const { chromium } = require(process.env.HH_QA_PLAYWRIGHT || "playwright");
 const { CATALOG } = require("../all-game.js");
 
 const root = path.resolve(__dirname, "..");
-const output = path.resolve(root, process.env.HH_QA_OUTPUT || "artifacts/all-game-v1107");
+const output = path.resolve(root, process.env.HH_QA_OUTPUT || "artifacts/all-game-v1108");
 const requestedPack = process.env.HH_QA_PACK;
 const requestedWave = Number(process.env.HH_QA_WAVE);
 const selected = CATALOG.filter(game => game.release === "atlas" &&
@@ -26,7 +26,10 @@ const contentTypes = {
   ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp",
   ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".webm": "video/webm", ".mp4": "video/mp4"
 };
-const launchOptions = { executablePath: process.env.HH_QA_CHROMIUM, headless: true };
+const launchOptions = {
+  executablePath: process.env.HH_QA_CHROMIUM, headless: true,
+  ...(process.argv.includes("--voyage-preview") ? { args: ["--enable-unsafe-swiftshader"] } : {})
+};
 
 function serve(request, response) {
   const url = new URL(request.url, "http://localhost");
@@ -67,7 +70,7 @@ const setupRoutes = async context => {
     const response = await route.fetch();
     const source = await response.text();
     // Observe the existing controller without intercepting input or changing engine state.
-    const observer = "\n;(function(){ const host=window.HHAllGame; window.HHAllGame=Object.freeze({...host,mount(root,options){const controller=host.mount(root,options); window.atlasQAController=controller; return controller;}}); })();";
+    const observer = "\n;(function(){ const host=window.HHAllGame; window.HHAllGame=Object.freeze({...host,mount(root,options){const controller=host.mount(root,options); window.atlasQAController=controller; window.atlasQAOwner=host.account(options); return controller;}}); })();";
     await route.fulfill({ response, body: source + observer, contentType: "text/javascript" });
   });
 };
@@ -164,18 +167,22 @@ async function open(page, game) {
   ), game.id, { timeout: 25000 });
 }
 
-async function play(page, game, { capture = false, paced = false } = {}) {
+async function play(page, game, { capture = false, paced = false, stopAtIntermission = false } = {}) {
   const end = Date.now() + 25000;
   let inputCount = 0;
   while (Date.now() <= end) {
-    const result = await page.evaluate(({ id, bundle, limit }) => {
+    const result = await page.evaluate(({ id, bundle, limit, stopAtIntermission }) => {
       const pack = window["HHAllGameAtlas" + bundle.slice(6, 7).toUpperCase() + bundle.slice(7)];
       const state = () => window.atlasQAController.getState();
       const stage = document.querySelector("[data-all-game-mounted]");
       const selector = (name, value) => stage.querySelector("[" + name + '="' + CSS.escape(String(value)) + '"]');
       let steps = 0;
       for (; steps < limit && state().status === "playing"; steps++) {
-        const next = pack.replays[id](state());
+        const current = state();
+        if (stopAtIntermission && current.voyage?.phase === "between") return { steps, intermission: true };
+        const next = current.voyage?.phase === "between"
+          ? { type: "command", id: "voyage-next-round" }
+          : pack.replays[id](current.voyage ? { ...current, score: current.voyage.roundScore } : current);
         if (!next) return { steps, error: "Không còn nước thử" };
         let target;
         if (next.type === "tick" || next.type === "wait") return { steps, wait: true };
@@ -203,9 +210,10 @@ async function play(page, game, { capture = false, paced = false } = {}) {
         if (JSON.stringify(state()) === before) return { steps, error: "Không đổi trạng thái " + JSON.stringify(next) };
       }
       return { steps, status: state().status, score: state().score, message: state().message };
-    }, { ...game, limit: paced ? 1 : 90 });
+    }, { ...game, limit: paced ? 1 : 90, stopAtIntermission });
     inputCount += result.steps;
     if (result.error) throw Error(game.id + " · " + result.error);
+    if (result.intermission) return { inputs: inputCount, intermission: true };
     if (result.status && result.status !== "playing") {
       assert.equal(result.status, "won", game.id + " · " + (result.message || "Kết quả kiểm thử"));
       assert.ok(inputCount > 0, game.id + " has at least one real action");
@@ -250,6 +258,24 @@ async function checkLibrary(browser, origin) {
       await page.evaluate(() => document.scrollingElement?.scrollBy(0, -82));
       await page.screenshot({ path: path.join(output, "thu-vien-" + width + ".png"), animations: "disabled" });
       if (width === 1440) {
+        const styles = await page.evaluate(() => {
+          const before = document.body.getAttribute("data-app-theme");
+          const root = document.querySelector(".all-game");
+          const read = () => {
+            const colors = getComputedStyle(root);
+            return [colors.getPropertyValue("--ag-card-paper").trim(), colors.getPropertyValue("--ag-card-ink").trim()];
+          };
+          const dark = read();
+          document.body.dataset.appTheme = "light";
+          return { before, dark, light: read() };
+        });
+        assert.notDeepEqual(styles.dark, styles.light);
+        await fit(page, "Giao diện sáng");
+        await page.screenshot({ path: path.join(output, "thu-vien-sang.png"), animations: "disabled" });
+        await page.evaluate(value => {
+          if (value === null) document.body.removeAttribute("data-app-theme");
+          else document.body.setAttribute("data-app-theme", value);
+        }, styles.before);
         const first = await page.locator(".ag-card").first().getAttribute("data-ag-card");
         await page.locator('[data-ag-page="1"]').click();
         const secondPageGame = page.locator(".ag-card").first();
@@ -402,7 +428,7 @@ async function checkCampaigns(browser, origin) {
     for (const game of representatives) {
       await open(page, game);
       await page.locator("[data-ag-journey]").click();
-      const missions = page.locator("[data-ag-mission-id]");
+      const missions = page.locator(".ag-chapter:not([data-voyage-chapter]) [data-ag-mission-id]");
       await missions.first().waitFor();
       assert.equal(await missions.count(), game.journey.missions);
       if (!game.journey.modes) assert.equal(await missions.nth(1).isDisabled(), true);
@@ -426,7 +452,7 @@ async function checkCampaigns(browser, origin) {
       }
       await page.locator("[data-ag-campaign-map]").click();
       await page.locator("[data-ag-campaign-copy]").getByText(
-        game.journey.missions + " / " + game.journey.missions + " màn đã hoàn thành", { exact: false }
+        game.journey.missions + " / " + (game.journey.missions + 4) + " màn đã hoàn thành", { exact: false }
       ).waitFor();
       console.log("PASS lưu, tải lại, tiếp tục và hoàn thành " + game.journey.missions + " màn/chế độ · nhóm " + game.genreNumber);
     }
@@ -441,6 +467,169 @@ async function checkCampaigns(browser, origin) {
     }
     console.log("PASS 4 game cũ · bắt đầu/tạm dừng/tiếp tục");
   } finally { await context.close(); }
+}
+
+async function enterVoyage(page, game, route) {
+  await open(page, game);
+  await page.locator("[data-ag-voyage]").click();
+  await page.waitForFunction(id => atlasQAController.getState()?.id === id &&
+    atlasQAController.getState()?.voyage?.id === "voyage-signal", game.id);
+  await page.locator("[data-ag-start]").click();
+  await page.locator('[data-ag-story-choice="voyage-' + route + '"]').click();
+  const state = await page.evaluate(() => atlasQAController.getState());
+  assert.equal(state.voyage.route, route, game.id);
+  assert.equal(state.voyage.phase, "play", game.id);
+  return state;
+}
+
+async function checkVoyages(browser, origin) {
+  const parallelism = 5;
+  const results = [];
+  const batches = Array.from({ length: parallelism }, (_, index) => CATALOG.filter((_, row) => row % parallelism === index));
+  const checks = await Promise.allSettled(batches.map(async games => {
+    const context = await browser.newContext({ viewport: { width: 1300, height: 950 }, serviceWorkers: "block", reducedMotion: "reduce" });
+    try {
+      const page = await guest(context, origin);
+      for (const [index, game] of games.entries()) {
+        const route = index % 2 ? "beacon" : "harbor";
+        try {
+          await enterVoyage(page, game, route);
+          await page.locator("[data-ag-pause]").click();
+          assert.ok(await page.locator("[data-ag-curtain]").isVisible());
+          results.push({ id: game.id, route, passed: true });
+          console.log("PASS", game.id, route);
+        } catch (error) {
+          results.push({ id: game.id, route, passed: false, error: error.message });
+          console.error("FAIL", game.id, error.message.split("\n")[0]);
+        }
+      }
+    } finally { await context.close(); }
+  }));
+  fs.writeFileSync(path.join(output, "nghiem-thu-609.json"), JSON.stringify({ count: results.length, results }, null, 2));
+  const crashed = checks.find(check => check.status === "rejected");
+  if (crashed) throw crashed.reason;
+  assert.equal(results.length, CATALOG.length);
+  assert.deepEqual(results.filter(row => !row.passed), []);
+}
+
+async function checkVoyagePreview(browser, origin) {
+  const state = page => page.evaluate(() => atlasQAController.getState());
+  const race = CATALOG.find(game => game.id === "atlas-race-gravel-climb");
+  const rpg = CATALOG.find(game => game.id === "party-river");
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block", reducedMotion: "reduce" });
+  try {
+    const page = await guest(context, origin);
+    await open(page, race);
+    await page.locator("[data-ag-start]").click();
+    await page.locator("[data-ag-canvas]").screenshot({ path: path.join(output, "duong-dua-2-5d.png"), animations: "disabled" });
+    const before = await state(page);
+    await page.locator('[aria-label="Chế độ hình ảnh"]').selectOption("3d");
+    await page.waitForFunction(() => document.querySelector(".all-game").dataset.renderer === "3d");
+    assert.deepEqual(await state(page), before);
+    await page.locator(".ag-canvas-3d").screenshot({ path: path.join(output, "duong-dua-3d.png"), animations: "disabled" });
+    await page.locator('[data-ag-view-turn="1"]').click();
+    assert.deepEqual(await state(page), before);
+    const priorLane = await page.evaluate(() => atlasQAController.getViewInfo().vehicleX);
+    await page.locator('[data-ag-engine-action="lane-2"]').click();
+    assert.notEqual(await page.evaluate(() => atlasQAController.getViewInfo().vehicleX), priorLane);
+    assert.ok((await page.evaluate(() => atlasQAController.getViewInfo())).geometries <= 8);
+    const beforeLoss = await state(page);
+    await page.evaluate(() => {
+      const canvas = document.querySelector(".ag-canvas-3d");
+      window.qaLoss = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+      window.qaLoss.loseContext();
+    });
+    await page.waitForFunction(() => document.querySelector(".all-game").dataset.renderer === "2.5d");
+    assert.deepEqual(await state(page), beforeLoss);
+    await page.locator("[data-ag-start]").click();
+    await page.locator('[data-ag-engine-action="coast"]').click();
+    assert.equal((await state(page)).leg, 1);
+    await page.locator('[aria-label="Chế độ hình ảnh"]').selectOption("2d");
+    await fit(page, "Đường đua");
+    console.log("PASS góc nhìn 2.5D và 3D WebGL2, đổi camera, điều khiển và phục hồi");
+
+    await open(page, rpg);
+    const oldSave = await page.evaluate(async id => {
+      const base = HHAllGameAtlasMotion.games[id], spec = base.campaign, mission = spec.missions[0];
+      const engine = HHAllGameCampaignCore.createEngine(spec, base, mission.id);
+      const snapshot = engine.step(engine.create(), { type: "command", id: "ally" });
+      const progress = HHAllGameCampaignCore.normalizeProgress(spec, null);
+      const store = HHAllGameCampaignStore.create();
+      try {
+        const saved = await store.saveProgress(atlasQAOwner, id, progress);
+        const checkpoint = await store.saveCheckpoint(atlasQAOwner, id, mission.id, 1, snapshot);
+        return { ok: saved.ok && checkpoint.ok, snapshot, progress };
+      } finally { store.close(); }
+    }, rpg.id);
+    assert.ok(oldSave.ok);
+    await page.locator('.ag-topbar a[href="#/all-game"]').click();
+    await page.locator('[data-ag-collection="resume"]').click();
+    await page.locator('[data-ag-card="party-river"] .ag-play-link').click();
+    await page.waitForFunction(() => atlasQAController.getState()?.campaign?.contentVersion === 2);
+    const restoredOld = await state(page);
+    assert.deepEqual(restoredOld, { ...oldSave.snapshot, campaign: { ...oldSave.snapshot.campaign, contentVersion: 2 } });
+    await page.locator(".ag-campaign-storage").getByText("Đã lưu cập nhật trên thiết bị.", { exact: true }).waitFor();
+    const staleWrite = await page.evaluate(async ({ id, progress }) => {
+      const store = HHAllGameCampaignStore.create();
+      try { return await store.saveProgress(atlasQAOwner, id, progress); } finally { store.close(); }
+    }, { id: rpg.id, progress: oldSave.progress });
+    assert.equal(staleWrite.ok, false);
+    console.log("PASS chuyển bản lưu v1 và ngăn tab cũ ghi đè tiến trình v2");
+
+    await enterVoyage(page, rpg, "beacon");
+    await page.locator(".ag-story").screenshot({ path: path.join(output, "cau-chuyen-rpg.png"), animations: "disabled" });
+    await play(page, rpg);
+    await page.locator("[data-ag-campaign-next]").click();
+    await page.locator("[data-ag-start]").click();
+    await play(page, rpg, { stopAtIntermission: true });
+    await page.locator("[data-ag-pause]").click();
+    await page.locator(".ag-campaign-storage").getByText("Đã lưu cập nhật trên thiết bị.", { exact: true }).waitFor();
+    const saved = await state(page);
+    assert.equal(saved.voyage.phase, "between");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open(page, rpg);
+    await page.locator("[data-ag-voyage]").click();
+    await page.waitForFunction(() => atlasQAController.getState()?.voyage?.phase === "between");
+    assert.deepEqual(await state(page), saved);
+    await page.locator("[data-ag-start]").click();
+    await play(page, rpg);
+    for (let i = 0; i < 2; i++) {
+      await page.locator("[data-ag-campaign-next]").click();
+      await page.locator("[data-ag-start]").click();
+      await play(page, rpg);
+    }
+    assert.match(await page.locator("[data-ag-curtain-copy]").innerText(), /Đường theo đèn hiệu/);
+    await page.locator("[data-ag-campaign-map]").click();
+    const chapter = page.locator("[data-voyage-chapter]");
+    assert.equal(await chapter.locator("[data-ag-mission-id]").count(), 4);
+    assert.equal(await chapter.getByText("Chơi lại", { exact: true }).count(), 4);
+    await chapter.screenshot({ path: path.join(output, "chuong-moi.png"), animations: "disabled" });
+    console.log("PASS nhánh RPG, chuyển chặng, lưu, tải lại và kết thúc");
+  } finally { await context.close(); }
+
+  const mobile = await browser.newContext({
+    viewport: { width: 375, height: 900 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block"
+  });
+  try {
+    await mobile.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (name, ...options) {
+        return name.startsWith("webgl") ? null : get.call(this, name, ...options);
+      };
+    });
+    const page = await guest(mobile, origin);
+    await open(page, race);
+    await page.locator('[aria-label="Chế độ hình ảnh"]').selectOption("3d");
+    await page.locator(".ag-view-controls output").getByText(/chưa mở được 3D/).waitFor();
+    assert.equal(await page.locator(".all-game").getAttribute("data-renderer"), "2.5d");
+    await page.locator("[data-ag-start]").tap();
+    await page.locator('[data-ag-engine-action="lane-0"]').tap();
+    assert.equal((await state(page)).lane, 0);
+    await page.locator("[data-ag-canvas]").scrollIntoViewIfNeeded();
+    await fit(page, "Đường đua 375px");
+    await page.screenshot({ path: path.join(output, "duong-dua-375.png"), animations: "disabled" });
+  } finally { await mobile.close(); }
+  console.log("PASS điều khiển chạm 375px");
 }
 
 async function recordVideo(browser, origin) {
@@ -506,6 +695,8 @@ async function main() {
     if (process.argv.includes("--layout")) { await checkLibrary(browser, origin); await checkPublic(browser, origin); return; }
     if (process.argv.includes("--campaigns")) { await checkCampaigns(browser, origin); return; }
     if (process.argv.includes("--video")) { await recordVideo(browser, origin); return; }
+    if (process.argv.includes("--voyages")) { await checkVoyages(browser, origin); return; }
+    if (process.argv.includes("--voyage-preview")) { await checkVoyagePreview(browser, origin); return; }
     const parallelism = requestedPack || requestedWave ? 1 : 4;
     const batches = Array.from({ length: parallelism }, (_, index) => selected.filter((_, item) => item % parallelism === index));
     const batchResults = await Promise.allSettled(batches.map(games => browserBatch(browser, origin, games, rows)));

@@ -1,6 +1,8 @@
 (function(scope,factory){'use strict';const api=factory();scope.HHAllGameCampaignCore=api;if(typeof module==='object'&&module.exports)module.exports=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const VERSION=1,targets=Object.freeze({puzzle:24,action:16,story:16,strategy:10,season:12,board:24,music:12,learning:24,creative:16,coop:16,'atlas-stages':5,'atlas-modes':3});
+  const VOYAGE_MISSIONS=4;
+  const voyageVersion=baseVersion=>baseVersion+1;
   const clone=value=>JSON.parse(JSON.stringify(value));
   const bounded=(value,max)=>Number.isFinite(Number(value))?Math.max(0,Math.min(max,Number(value))):0;
   function hash(value){let n=2166136261;for(const c of String(value))n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;}
@@ -46,5 +48,5 @@
       draw(ctx,state,options){return implementation.draw(ctx,state,options);}
     };return Object.freeze(engine);
   }
-  return Object.freeze({VERSION,targets,clone,hash,stableSignature,validateSpec,defineSpec,normalizeProgress,available,outcome,applyCompletion,createEngine});
+  return Object.freeze({VERSION,VOYAGE_MISSIONS,voyageVersion,targets,clone,hash,stableSignature,validateSpec,defineSpec,normalizeProgress,available,outcome,applyCompletion,createEngine});
 });
