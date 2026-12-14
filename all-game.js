@@ -25,6 +25,7 @@
   const ATLAS_CORE={api:'HHAllGameAtlasCore',url:'all-game-atlas-core.js?v=1'};
   const PAGE_SIZE=24;
   const sessions=new Map(),loads=new Map();let active=null,serial=0;
+  let libraryReturn=null,resumeRequest=null;
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
   const gamesById=new Map(CATALOG.map(game=>[game.id,game]));
@@ -54,9 +55,12 @@
   }
   function read(storage,owner){try{const raw=storage?.getItem(keyFor(owner));if(raw&&raw.length>350000)return normalizeData();const data=raw?JSON.parse(raw):null;return normalizeData(data?.version===VERSION?data:null);}catch{return normalizeData();}}
   function save(storage,owner,data){try{if(!storage?.setItem)throw Error('unavailable');storage.setItem(keyFor(owner),JSON.stringify(normalizeData(data)));return{ok:true};}catch{return{ok:false,error:'Chưa lưu được trên thiết bị. Dữ liệu hiện chỉ giữ trong lần mở này.'};}}
-  function filter(query='',category='all',favoritesOnly=false,favorites=[]){
-    const terms=norm(query).trim().split(/\s+/).filter(Boolean),words=g=>searchWords.get(g.id);
-    const rows=CATALOG.filter(g=>(category==='all'||g.category===category)&&(!favoritesOnly||favorites.includes(g.id))&&terms.every(term=>words(g).some(word=>word.startsWith(term))));
+  function filter(query='',category='all',favoritesOnly=false,favorites=[],accepts=()=>true){
+    const text=norm(query).trim().replace(/^#?\/?all-game\//,'');
+    const terms=text.split(/[^a-z0-9]+/).filter(Boolean),words=g=>searchWords.get(g.id);
+    const rows=CATALOG.filter(g=>(category==='all'||g.category===category)&&(!favoritesOnly||favorites.includes(g.id))&&accepts(g)&&terms.every(term=>words(g).some(word=>word.startsWith(term))));
+    const direct=rows.find(g=>g.id===text);
+    if(direct)return [direct];
     const exact=rows.filter(g=>terms.every(term=>words(g).includes(term)));return exact.length?exact:rows;
   }
   function poster(g,namespace='card'){
@@ -93,7 +97,12 @@
     if(storage===undefined){try{storage=scope.localStorage;}catch{storage=null;}}
     const data=read(storage,owner),savedGames=checkpointItems(storage,owner),entry=gamesById.get(options.gameId);let disposed=false,engine=null,session=null,raf=0,last=0,lastHUD='',lastBoard='',boardNodes=[],frameCount=0,flagMode=false,faulted=false;
     let campaign=null,baseEngine=null,view3d=null;const campaignCatalog=scope.HHAllGameCampaignCatalog||{},campaignProgress=new Map(),campaignSnapshots=new Map();
-    let gameDifficulty=entry?.difficultyModes?.length===1?'normal':data.difficulty;
+    if(libraryReturn && libraryReturn.owner!==owner) libraryReturn=null;
+    const returned=entry?null:libraryReturn;
+    if(returned)libraryReturn=null;
+    const resumed=entry&&resumeRequest?.owner===owner&&resumeRequest.id===entry.id?resumeRequest:null;
+    resumeRequest=null;
+    let gameDifficulty=entry?.difficultyModes?.length===1?'normal':resumed?.difficulty||data.difficulty;
     const off=[],held=Object.create(null),sessionKey=(difficulty=session?.difficulty||gameDifficulty)=>JSON.stringify([owner,entry?.id,difficulty]);let focusedCell=0;
     const listen=(target,name,fn,opts)=>{target.addEventListener(name,fn,opts);off.push(()=>target.removeEventListener(name,fn,opts));};
     root.className='all-game';root.dataset.allGameMounted='true';root.dataset.motion=String(data.motion);root.dataset.game=entry?.id||'library';root.dataset.visualVersion='4';root.dataset.result=entry?'loading':'library';if(!entry){root.style.removeProperty('--ag-accent');root.style.removeProperty('--ag-secondary');}
@@ -105,27 +114,42 @@
     const hero=entry?`<header class="ag-hero"><div class="ag-entry-art" aria-hidden="true">${poster(entry,'intro')}</div><div class="ag-hero-copy"><span class="ag-eyebrow">${icon('gamepad')} ALL GAME</span><h1>${esc(entry.title)}</h1><p>${esc(entry.description)}</p></div><span class="ag-game-tag">${esc(entry.category)}</span></header>`:`<header class="ag-hero"><div class="ag-hero-copy"><span class="ag-eyebrow">${icon('gamepad')} GIẢI TRÍ & NỘI DUNG</span><h1>All Game<span>${atlas.length?`${atlas.length} game mới để khám phá`:'Trò chơi ngay trên trình duyệt'}</span></h1><p>Chơi nhanh một ván, theo chiến dịch nhiều màn hoặc rủ bạn chơi cùng máy.</p><div class="ag-hero-actions"><a href="#${esc(showcase[0]?.route||'/all-game')}">${icon('play')} ${atlas.length?'Chơi game mới':'Vào sân Futsal'}</a><button type="button" data-ag-browse>Khám phá thư viện ↓</button></div><div class="ag-stats"><span><strong>${CATALOG.length}</strong> game</span><span><strong>${atlasGenres.length||categories.length}</strong> ${atlasGenres.length?'nhóm game mới':'thể loại'}</span></div></div><div class="ag-hero-art"><i class="ag-hero-orbit" aria-hidden="true"></i>${showcase.map(g=>{return `<a class="ag-showcase-card" href="#${g.route}" aria-label="Chơi ${esc(g.title)}">${poster(g,'hero')}</a>`;}).join('')}<span class="ag-hero-spark" aria-hidden="true">✦</span></div></header>`;
     const common=hero+`<nav class="ag-topbar" aria-label="Điều hướng All Game"><a href="#/all-game">${icon('grid')} Tất cả game</a><a href="#/platform">${icon('home')} HH Platform</a><button type="button" data-ag-motion aria-pressed="${!data.motion}">${icon('motion')}<span>${data.motion?'Giảm hiệu ứng':'Bật hiệu ứng'}</span></button><span>Chơi trên thiết bị · Kỷ lục của riêng bạn</span></nav><output class="ag-status" data-ag-storage role="status"></output>`;
     const persist=()=>{const result=save(storage,owner,data);const status=root.querySelector('[data-ag-storage]');if(status)status.textContent=result.ok?'':result.error;return result.ok;};
-    function cards(rows){return rows.map(g=>{
+    function cards(rows,continuing){return rows.map(g=>{
       const best=data.bests[g.id],colors=themeFor(g),favorite=data.favorites.includes(g.id),journey=journeyFor(g),progress=campaignProgress.get(g.id),completed=progress?Object.keys(progress.completed||{}).filter(id=>typeof progress.completed[id]==='object').length:0;
-      return `<article class="ag-card" data-ag-card="${g.id}" style="--ag-accent:${colors.primary};--ag-secondary:${colors.secondary}"><a class="ag-poster" data-ag-open="${g.id}" href="#${g.route}" aria-label="Mở ${esc(g.title)}">${poster(g)}<span>${esc(g.category)}</span>${isNewRelease(g)?'<em class="ag-new-badge">✦ MỚI THÊM</em>':''}<b aria-hidden="true">▶</b></a><div class="ag-card-body"><div class="ag-card-title"><h2><a data-ag-open="${g.id}" href="#${g.route}">${esc(g.title)}</a></h2><button type="button" data-ag-favorite="${g.id}" aria-label="${favorite?'Bỏ yêu thích':'Yêu thích'} ${esc(g.title)}" aria-pressed="${favorite}">${icon('heart')}</button></div><p>${esc(g.description)}</p>${journey?`<div class="ag-card-journey"><span>${journey.missions} ${journey.modes?'chế độ':`màn · ${journey.chapters} chương`}</span><span>${completed?`${completed}/${journey.missions} hoàn thành`:esc(journey.renderer)}</span></div>${journey.targetMinutes?`<p class="ag-card-estimate" title="${esc(journey.timing)}">Mục tiêu ${esc(journey.targetMinutes)} phút · chưa đo</p>`:''}`:''}<div class="ag-card-meta"><span>${esc(g.genre||g.length)}</span><span>${best?.plays?`Kỷ lục ${Math.round(best.score).toLocaleString('vi-VN')}`:'Sẵn sàng khám phá'}</span></div><a class="ag-play-link" data-ag-open="${g.id}" href="#${g.route}">Vào chơi <span aria-hidden="true">↗</span></a></div></article>`;
+      return `<article class="ag-card" data-ag-card="${g.id}" style="--ag-accent:${colors.primary};--ag-secondary:${colors.secondary}"><a class="ag-poster" data-ag-open="${g.id}" href="#${g.route}" aria-label="Mở ${esc(g.title)}">${poster(g)}<span>${esc(g.category)}</span>${isNewRelease(g)?'<em class="ag-new-badge">✦ MỚI THÊM</em>':''}<b aria-hidden="true">▶</b></a><div class="ag-card-body"><div class="ag-card-title"><h2><a data-ag-open="${g.id}" href="#${g.route}">${esc(g.title)}</a></h2><button type="button" data-ag-favorite="${g.id}" aria-label="${favorite?'Bỏ yêu thích':'Yêu thích'} ${esc(g.title)}" aria-pressed="${favorite}">${icon('heart')}</button></div><p>${esc(g.description)}</p>${journey?`<div class="ag-card-journey"><span>${journey.missions} ${journey.modes?'chế độ':`màn · ${journey.chapters} chương`}</span><span>${completed?`${completed}/${journey.missions} hoàn thành`:esc(journey.renderer)}</span></div>${journey.targetMinutes?`<p class="ag-card-estimate" title="${esc(journey.timing)}">Mục tiêu ${esc(journey.targetMinutes)} phút · chưa đo</p>`:''}`:''}<div class="ag-card-meta"><span>${esc(g.genre||g.length)}</span><span>${best?.plays?`Kỷ lục ${Math.round(best.score).toLocaleString('vi-VN')}`:'Sẵn sàng khám phá'}</span></div><a class="ag-play-link" data-ag-open="${g.id}" href="#${g.route}">${continuing?'Tiếp tục':'Vào chơi'} <span aria-hidden="true">↗</span></a></div></article>`;
     }).join('');}
     if(!entry){
       root.innerHTML=common+(options.gameId?'<p class="ag-notice" role="status">Không tìm thấy game này. Chọn một game trong thư viện.</p>':'')+`<section class="ag-library-heading"><h2>Thư viện game</h2><span data-ag-count aria-live="polite">${CATALOG.length} game</span></section><section class="ag-discovery" aria-label="Tìm game"><label>Tìm game<span class="ag-search-wrap">${icon('search')}<input type="search" data-ag-search placeholder="Thử: phòng thủ, cờ vua, mô tô…" autocomplete="off"></span></label><label>Thể loại<select data-ag-category><option value="all">Tất cả thể loại</option>${categories.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label><button type="button" data-ag-only-favorites aria-pressed="false">${icon('heart')} Yêu thích</button></section><nav class="ag-filter-strip" aria-label="Chọn thể loại game">${['all',...categories].map((category,i)=>`<button type="button" data-ag-filter-category="${esc(category)}" aria-pressed="${i===0}">${icon(['grid','motion','spark','gamepad','heart','shield','trophy'][i%7])}${category==='all'?'Tất cả':esc(category)}<small>${category==='all'?CATALOG.length:CATALOG.filter(g=>g.category===category).length}</small></button>`).join('')}</nav><section class="ag-recent" aria-label="Chơi gần đây" ${data.recents.length?'':'hidden'}><h2>${icon('clock')} Chơi gần đây</h2><div>${data.recents.map(id=>{const g=CATALOG.find(g=>g.id===id);return `<a href="#${g.route}">${icon('play')} ${esc(g.title)}</a>`;}).join('')}</div></section><section class="ag-grid" data-ag-grid aria-label="Thư viện game"></section><nav class="ag-pagination" data-ag-pagination aria-label="Phân trang thư viện" hidden><button type="button" data-ag-page="-1">← Trang trước</button><span data-ag-page-label role="status"></span><button type="button" data-ag-page="1">Trang tiếp →</button></nav><section class="ag-library-note">${icon('shield')}<div><h2>Dữ liệu chơi</h2><p>Game chạy trực tiếp trên trình duyệt. Kỷ lục và yêu thích lưu trên thiết bị, theo tài khoản bạn đang dùng. Có thể chơi bằng bàn phím hoặc cảm ứng.</p><a href="docs/ALL_GAME_REFERENCES.md" target="_blank" rel="noopener">Nguồn cảm hứng & quyền sử dụng ↗</a></div></section>`;
-      let favoritesOnly=false,collection='all',page=0;
+      let favoritesOnly=returned?.favoritesOnly||false,collection=returned?.collection||'all',page=returned?.page||0;
+      let loadingProgress=Boolean(scope.HHAllGameCampaignStore),returnFrame=0;
       const modes=doc.createElement('section');modes.className='ag-library-modes';modes.setAttribute('aria-label','Bộ sưu tập và sắp xếp');
       const resumable=new Set(savedGames.map(item=>item.id));
       modes.innerHTML='<div class="ag-collection-tabs"><button type="button" data-ag-collection="all" aria-pressed="true">Khám phá</button><button type="button" data-ag-collection="new" aria-pressed="false">Mới thêm <b>'+CATALOG.filter(isNewRelease).length+'</b></button><button type="button" data-ag-collection="recent" aria-pressed="false">Đã chơi</button><button type="button" data-ag-collection="resume" aria-pressed="false">Tiếp tục</button><button type="button" data-ag-collection="quick" aria-pressed="false">Chơi nhanh</button><button type="button" data-ag-collection="campaign" aria-pressed="false">Có chiến dịch</button><button type="button" data-ag-collection="story" aria-pressed="false">Cốt truyện</button><button type="button" data-ag-collection="season" aria-pressed="false">Giải đấu</button><button type="button" data-ag-collection="puzzle" aria-pressed="false">Giải đố</button><button type="button" data-ag-collection="creative" aria-pressed="false">Sáng tạo</button><button type="button" data-ag-collection="coop" aria-pressed="false">Cùng chơi</button></div><div class="ag-library-selects"><label>Kiểu chơi<select data-ag-input><option value="all">Mọi cách chơi</option><option value="board">Bảng & chọn ô</option><option value="hybrid">Di chuyển & ngắm</option><option value="keyboard">Phím & hành động</option><option value="pointer">Nút & quản lý</option><option value="text">Nhập chữ</option></select></label><label>Sắp xếp<select data-ag-sort><option value="featured">Khám phá mới</option><option value="name">Tên A–Z</option><option value="played">Lượt chơi của bạn</option><option value="score">Kỷ lục của bạn</option></select></label></div>';
       const extraFilters=doc.createElement('div');extraFilters.className='ag-extra-filters';extraFilters.innerHTML='<label>Số người<select data-ag-players><option value="all">Mọi số người</option><option value="solo">Một người</option><option value="local">Cùng chơi trên máy</option></select></label><label>Thời lượng dự kiến<select data-ag-duration><option value="all">Mọi thời lượng</option><option value="short">Tối đa 5 phút</option><option value="long">Lâu hơn / tự do</option></select></label>';
       if(atlasGenres.length)extraFilters.insertAdjacentHTML('beforeend','<label>Nhóm game mới<select data-ag-genre><option value="all">Mọi nhóm</option>'+atlasGenres.map(genre=>'<option>'+esc(genre)+'</option>').join('')+'</select></label>');
-      modes.append(extraFilters);const advanced=doc.createElement('details');advanced.className='ag-advanced-filters';advanced.innerHTML='<summary>Bộ lọc nâng cao & sắp xếp</summary>';advanced.append(modes.querySelector('.ag-library-selects'),extraFilters);modes.append(advanced);const wide=scope.matchMedia?.('(min-width: 769px)');advanced.open=!!wide?.matches;if(wide)listen(wide,'change',event=>{advanced.open=event.matches;});root.querySelector('.ag-filter-strip').after(modes);
+      modes.append(extraFilters);const advanced=doc.createElement('details');advanced.className='ag-advanced-filters';advanced.innerHTML='<summary>Bộ lọc nâng cao & sắp xếp</summary>';advanced.append(modes.querySelector('.ag-library-selects'),extraFilters);modes.append(advanced);const wide=scope.matchMedia?.('(min-width: 769px)');advanced.open=returned?.advancedOpen??!!wide?.matches;if(wide)listen(wide,'change',event=>{advanced.open=event.matches;});root.querySelector('.ag-filter-strip').after(modes);
+      const fields=Object.fromEntries(['search','category','input','sort','players','duration','genre'].map(name=>[name,root.querySelector('[data-ag-'+name+']')]).filter(([,field])=>field));
+      const grid=root.querySelector('[data-ag-grid]'),count=root.querySelector('[data-ag-count]'),pagination=root.querySelector('[data-ag-pagination]');
+      const favoriteFilter=root.querySelector('[data-ag-only-favorites]');
+      if(returned){
+        for(const [name,value] of Object.entries(returned.filters))fields[name].value=value;
+        favoriteFilter.setAttribute('aria-pressed',String(favoritesOnly));
+      }
       const inputFor=g=>g.input||(g.bundle.includes('puzzles')||g.bundle==='pack-casual'?'board':['snake','star-guard','block-drop','orbit-runner'].includes(g.id)?'keyboard':'hybrid');
       const localPlayers=g=>/2|hai|cùng|local|coop/i.test(String(g.players||''));
       const shortGame=g=>{const value=String(g.duration||g.length||'');if(!/phút|minute/i.test(value))return false;const n=value.match(/\d+/g);return n&&Math.max(...n.map(Number))<=5;};
       const refresh=(resetPage=false)=>{
         if(resetPage)page=0;
-        const category=root.querySelector('[data-ag-category]').value,query=root.querySelector('[data-ag-search]').value,input=root.querySelector('[data-ag-input]').value,sort=root.querySelector('[data-ag-sort]').value;
-        const players=root.querySelector('[data-ag-players]').value,duration=root.querySelector('[data-ag-duration]').value,genre=root.querySelector('[data-ag-genre]')?.value||'all';
-        const rows=filter(query,category,favoritesOnly,data.favorites).filter(game=>{
+        const {category,search,input,sort,players,duration,genre='all'}=Object.fromEntries(Object.entries(fields).map(([name,field])=>[name,field.value]));
+        root.querySelectorAll('[data-ag-collection]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.agCollection===collection)));
+        root.querySelectorAll('[data-ag-filter-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.agFilterCategory===category)));
+        if(collection==='resume'&&loadingProgress){
+          grid.innerHTML='<p class="ag-notice" role="status">Đang tìm ván đã lưu…</p>';
+          count.textContent='Đang kiểm tra…';
+          pagination.hidden=true;
+          return;
+        }
+        const rows=filter(search,category,favoritesOnly,data.favorites,game=>{
           if(genre!=='all'&&game.genre!==genre||input!=='all'&&inputFor(game)!==input)return false;
           if(players!=='all'&&(players==='local')!==localPlayers(game)||duration!=='all'&&(duration==='short')!==!!shortGame(game))return false;
           switch(collection){
@@ -145,21 +169,42 @@
         rows.sort((a,b)=>sort==='name'?a.title.localeCompare(b.title,'vi'):sort==='played'?(data.bests[b.id]?.plays||0)-(data.bests[a.id]?.plays||0):sort==='score'?(data.bests[b.id]?.score||0)-(data.bests[a.id]?.score||0):releaseRank(b)-releaseRank(a)||(atlasOrder.get(a.id)??0)-(atlasOrder.get(b.id)??0));
         const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));
         page=Math.max(0,Math.min(page,pages-1));
-        const pagination=root.querySelector('[data-ag-pagination]');
         pagination.hidden=pages===1;
         pagination.querySelector('[data-ag-page-label]').textContent=`Trang ${page+1} / ${pages}`;
         pagination.querySelector('[data-ag-page="-1"]').disabled=page===0;
         pagination.querySelector('[data-ag-page="1"]').disabled=page>=pages-1;
-        root.querySelectorAll('[data-ag-collection]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.agCollection===collection)));
         const noSaved=collection==='resume'&&!resumable.size,noRecent=collection==='recent'&&!Object.keys(data.bests).length;
-        root.querySelector('[data-ag-grid]').innerHTML=cards(rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE))||`<div class="ag-empty">${icon(favoritesOnly?'heart':'search')}<h3>${noSaved?'Chưa có ván đang lưu':noRecent?'Chưa có game đã chơi':favoritesOnly?'Góc yêu thích đang chờ bạn':'Chưa tìm thấy game phù hợp'}</h3><p>${noSaved?'Bắt đầu một game rồi tạm dừng để giữ lại ván trên thiết bị này.':noRecent?'Chọn một game và bắt đầu để xem lịch sử của bạn ở đây.':favoritesOnly?'Chạm trái tim trên một thẻ game để giữ lại thế giới bạn thích.':'Thử tên ngắn hơn hoặc khám phá một thể loại khác.'}</p><button type="button" data-ag-clear-filters>Khám phá tất cả game</button></div>`;
-        root.querySelector('[data-ag-count]').textContent=rows.length+' game';
-        root.querySelectorAll('[data-ag-filter-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.agFilterCategory===category)));
+        grid.innerHTML=cards(rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE),collection==='resume')||`<div class="ag-empty">${icon(favoritesOnly?'heart':'search')}<h3>${noSaved?'Chưa có ván đang lưu':noRecent?'Chưa có game đã chơi':favoritesOnly?'Góc yêu thích đang chờ bạn':'Chưa tìm thấy game phù hợp'}</h3><p>${noSaved?'Bắt đầu một game rồi tạm dừng để giữ lại ván trên thiết bị này.':noRecent?'Chọn một game và bắt đầu để xem lịch sử của bạn ở đây.':favoritesOnly?'Chạm trái tim trên một thẻ game để giữ lại thế giới bạn thích.':'Thử tên ngắn hơn hoặc khám phá một thể loại khác.'}</p><button type="button" data-ag-clear-filters>Khám phá tất cả game</button></div>`;
+        count.textContent=rows.length+' game';
       };
-      listen(root,'input',e=>{if(e.target.matches('[data-ag-search]'))refresh(true);});
+      function focusReturnedGame(){
+        if(!returned)return;
+        // The shell resets its scroll on the first frame after mounting a route.
+        returnFrame=scope.requestAnimationFrame(()=>{
+          returnFrame=scope.requestAnimationFrame(()=>{
+            if(disposed||root.contains(doc.activeElement))return;
+            const card=grid.querySelector('[data-ag-card="'+returned.id+'"]');
+            const link=card?.querySelector('.ag-play-link')||grid.querySelector('.ag-play-link')||fields.search;
+            link.focus({preventScroll:true});
+            (card||link).scrollIntoView({block:'center',behavior:'instant'});
+          });
+        });
+      }
+      off.push(()=>{if(returnFrame)scope.cancelAnimationFrame(returnFrame);});
+      listen(root,'input',e=>{if(e.target===fields.search)refresh(true);});
       listen(root,'change',e=>{if(e.target.matches('[data-ag-category],[data-ag-input],[data-ag-sort],[data-ag-players],[data-ag-duration],[data-ag-genre]'))refresh(true);});
       listen(root,'click',e=>{
-        const open=e.target.closest('[data-ag-open]');if(open&&collection==='resume'){if(campaignSnapshots.has(open.dataset.agOpen))scope.HHAllGameCampaignUI?.resumeOnOpen(owner,open.dataset.agOpen);const saved=savedGames.filter(item=>item.id===open.dataset.agOpen).at(-1);if(saved){data.difficulty=saved.difficulty;persist();}}
+        const open=e.target.closest('[data-ag-open]');
+        if(open&&e.button===0&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.defaultPrevented){
+          const id=open.dataset.agOpen;
+          libraryReturn={owner,id,page,collection,favoritesOnly,advancedOpen:advanced.open,
+            filters:Object.fromEntries(Object.entries(fields).map(([name,field])=>[name,field.value]))};
+          if(collection==='resume'){
+            if(campaignSnapshots.has(id))scope.HHAllGameCampaignUI?.resumeOnOpen(owner,id);
+            const saved=savedGames.findLast(item=>item.id===id);
+            if(saved)resumeRequest={owner,id,difficulty:saved.difficulty};
+          }
+        }
         const chosen=e.target.closest('[data-ag-collection]');if(chosen){collection=chosen.dataset.agCollection;refresh(true);}
         const favorite=e.target.closest('[data-ag-favorite]');
         if(favorite){const id=favorite.dataset.agFavorite;data.favorites=data.favorites.includes(id)?data.favorites.filter(item=>item!==id):[...data.favorites,id];persist();refresh();(root.querySelector(`[data-ag-favorite="${id}"]`)||root.querySelector('[data-ag-only-favorites]')).focus();}
@@ -173,11 +218,24 @@
         }
         const category=e.target.closest('[data-ag-filter-category]');
         if(category){root.querySelector('[data-ag-category]').value=category.dataset.agFilterCategory;refresh(true);}
-        if(e.target.closest('[data-ag-clear-filters]')){root.querySelector('[data-ag-search]').value='';root.querySelector('[data-ag-category]').value='all';root.querySelector('[data-ag-input]').value='all';root.querySelector('[data-ag-sort]').value='featured';root.querySelector('[data-ag-players]').value='all';root.querySelector('[data-ag-duration]').value='all';const genre=root.querySelector('[data-ag-genre]');if(genre)genre.value='all';collection='all';favoritesOnly=false;root.querySelector('[data-ag-only-favorites]').setAttribute('aria-pressed','false');refresh(true);root.querySelector('[data-ag-search]').focus();}
+        if(e.target.closest('[data-ag-clear-filters]')){
+          for(const [name,field] of Object.entries(fields)) field.value=name==='search'?'':name==='sort'?'featured':'all';
+          collection='all';favoritesOnly=false;favoriteFilter.setAttribute('aria-pressed','false');refresh(true);fields.search.focus();
+        }
         if(e.target.closest('[data-ag-browse]')){(root.querySelector('.ag-grid .ag-play-link')||root.querySelector('[data-ag-search]')).focus({preventScroll:true});root.querySelector('.ag-grid').scrollIntoView({block:'start',behavior:!data.motion||scope.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
       });
       refresh();
-      if(scope.HHAllGameCampaignStore){const campaignStore=scope.HHAllGameCampaignStore.create();void Promise.all([campaignStore.list(owner),campaignStore.list(owner,'checkpoints')]).then(([saved,snapshots])=>{if(disposed)return;for(const row of saved.value||[])if(row.progress?.contentVersion===journeyFor(gamesById.get(row.id))?.contentVersion)campaignProgress.set(row.id,row.progress);for(const row of snapshots.value||[])if(journeyFor(gamesById.get(row.id))?.contentVersion===row.contentVersion&&validSnapshot(row.state,row.id)){campaignSnapshots.set(row.id,row);resumable.add(row.id);}refresh();}).finally(()=>campaignStore.close());}
+      if(loadingProgress){
+        const campaignStore=scope.HHAllGameCampaignStore.create();
+        void Promise.all([campaignStore.list(owner),campaignStore.list(owner,'checkpoints')]).then(([saved,snapshots])=>{
+          if(disposed)return;
+          for(const row of saved.value||[])if(row.progress?.contentVersion===journeyFor(gamesById.get(row.id))?.contentVersion)campaignProgress.set(row.id,row.progress);
+          for(const row of snapshots.value||[])if(journeyFor(gamesById.get(row.id))?.contentVersion===row.contentVersion&&validSnapshot(row.state,row.id)){
+            campaignSnapshots.set(row.id,row);resumable.add(row.id);
+          }
+          loadingProgress=false;refresh();focusReturnedGame();
+        }).finally(()=>campaignStore.close());
+      }else focusReturnedGame();
     }else{
       const colors=themeFor(entry);root.style.setProperty('--ag-accent',colors.primary);root.style.setProperty('--ag-secondary',colors.secondary);
 
@@ -219,6 +277,15 @@
       qs('[data-ag-difficulty]').value=gameDifficulty;if(entry.difficultyModes?.length===1){qs('[data-ag-difficulty]').innerHTML='<option value="normal">Tiêu chuẩn · một mức</option>';qs('[data-ag-difficulty]').disabled=true;}
       qs('[data-ag-undo]').hidden=!(entry.undo||['merge','crate-lab'].includes(entry.id));qs('[data-ag-reset-level]').hidden=!(entry.reset||entry.id==='crate-lab');
       function newState(){return engine.create({seed:campaign?.isActive()?campaign.getSeed():(Date.now()^++serial)>>>0,difficulty:campaign?.isActive()?campaign.getDifficulty():gameDifficulty});}
+      function restoreQuickSession(){
+        const key=sessionKey(gameDifficulty);
+        session=sessions.get(key);
+        if(!session){
+          const saved=readCheckpoint(storage,owner,entry.id,gameDifficulty);
+          session={state:saved||newState(),difficulty:gameDifficulty,started:!!saved,paused:true,countedWin:false};
+        }
+        session.paused=true;lastBoard='';lastHUD='';
+      }
       function storeSession(){if(!session||campaign?.isActive())return;sessions.delete(sessionKey());sessions.set(sessionKey(),session);while(sessions.size>48)sessions.delete(sessions.keys().next().value);}
       function checkpoint(){if(!session?.started)return;if(campaign?.isActive())return campaign.save(session);if(dirtyLibrary){persist();dirtyLibrary=false;lastPersistAt=Date.now();}const result=saveCheckpoint(storage,owner,entry.id,session.difficulty,session.state);if(!result.ok)qs('[data-ag-storage]').textContent=result.error;return result;}
       function record(force=false){if(campaign?.isActive()){campaign.record(session.state);campaign.maybeSave(session);qs('[data-ag-best]').textContent=Math.round(campaign.getBest()).toLocaleString('vi-VN');return;}const before=data.bests[entry.id]||{score:0,plays:0,wins:0},key=recordKey(entry.id,session.difficulty),specific=data.records[key]||{score:0,plays:0,wins:0},score=Math.max(0,Math.min(1e12,Number(session.state.score)||0));let changed=false;if(score>before.score){before.score=score;changed=true;}if(score>specific.score){specific.score=score;changed=true;}if(session.state.status==='won'&&session.state.result!=='draw'&&!session.countedWin){before.wins++;specific.wins++;session.countedWin=true;changed=true;}data.bests[entry.id]=before;data.records[key]=specific;if(changed)dirtyLibrary=true;if(dirtyLibrary&&(force||session.state.status!=='playing'||Date.now()-lastPersistAt>1200)){persist();dirtyLibrary=false;lastPersistAt=Date.now();}qs('[data-ag-best]').textContent=Math.round(specific.plays?specific.score:before.score).toLocaleString('vi-VN');qs('[data-ag-best]').title=specific.plays?'Kỷ lục theo độ khó '+session.difficulty:'Kỷ lục tổng đã lưu từ trước';if(session.state.status!=='playing'&&!session.savedEnd){checkpoint();session.savedEnd=true;}}
@@ -289,7 +356,7 @@
       function start(fresh=false){if(!engine||faulted&&!fresh)return;try{if(fresh||!session||session.state.status!=='playing'){faulted=false;session={state:newState(),difficulty:campaign?.isActive()?campaign.getDifficulty():gameDifficulty,started:false,paused:true,countedWin:false};lastBoard='';lastHUD='';}
         if(!session.started){const best=data.bests[entry.id]||{score:0,plays:0,wins:0};best.plays++;data.bests[entry.id]=best;const key=recordKey(entry.id,session.difficulty),specific=data.records[key]||{score:0,plays:0,wins:0};if(!campaign?.isActive()){specific.plays++;data.records[key]=specific;saveCheckpoint(storage,owner,entry.id,session.difficulty,null);}data.recents=[entry.id,...data.recents.filter(id=>id!==entry.id)].slice(0,9);persist();}
         session.started=true;session.paused=false;draw();storeSession();schedule();if(!faulted)(board.hidden?canvas:board.querySelector('button'))?.focus();}catch{fail();}}
-      async function load(){root.dataset.result='loading';qs('[data-ag-retry]').hidden=true;try{const result=await ensure(entry,doc);if(disposed)return;engine=result;baseEngine=result;const saved=readCheckpoint(storage,owner,entry.id,gameDifficulty);session=sessions.get(sessionKey())||{state:saved||engine.create({seed:(Date.now()^++serial)>>>0,difficulty:gameDifficulty}),difficulty:gameDifficulty,started:!!saved,paused:true,countedWin:false};session.paused=true;storeSession();record();draw();if(!campaign&&scope.HHAllGameCampaignUI)campaign=scope.HHAllGameCampaignUI.mount({root,entry,baseEngine,owner,bridge:{pause:()=>pause(),getDifficulty:()=>gameDifficulty,send:action=>apply(action),activate(next,state,info){stop();faulted=false;engine=next;session={state,difficulty:state.difficulty||gameDifficulty,started:!!info.restored,paused:true,countedWin:false};lastBoard='';lastHUD='';root.dataset.playMode='campaign';record();draw();},classic(){stop();faulted=false;engine=baseEngine;const difficulty=qs('[data-ag-difficulty]');difficulty.disabled=entry.difficultyModes?.length===1;difficulty.value=gameDifficulty;difficulty.title='';const saved=readCheckpoint(storage,owner,entry.id,gameDifficulty);session=sessions.get(sessionKey(gameDifficulty))||{state:saved||newState(),difficulty:gameDifficulty,started:!!saved,paused:true,countedWin:false};session.paused=true;lastBoard='';lastHUD='';root.dataset.playMode='quick';record();draw();}}});}catch(error){if(disposed)return;root.dataset.result='error';qs('[data-ag-curtain-icon]').innerHTML=icon('restart');qs('[data-ag-curtain-kicker]').textContent='THỬ KẾT NỐI LẠI';qs('[data-ag-curtain-title]').textContent='Chưa tải được game';qs('[data-ag-curtain-copy]').textContent=error.message;qs('[data-ag-retry]').hidden=false;}}
+      async function load(){root.dataset.result='loading';qs('[data-ag-retry]').hidden=true;try{const result=await ensure(entry,doc);if(disposed)return;engine=result;baseEngine=result;restoreQuickSession();storeSession();record();draw();if(!campaign&&scope.HHAllGameCampaignUI)campaign=scope.HHAllGameCampaignUI.mount({root,entry,baseEngine,owner,bridge:{pause:()=>pause(),getDifficulty:()=>gameDifficulty,send:action=>apply(action),activate(next,state,info){stop();faulted=false;engine=next;session={state,difficulty:state.difficulty||gameDifficulty,started:!!info.restored,paused:true,countedWin:false};lastBoard='';lastHUD='';root.dataset.playMode='campaign';record();draw();},classic(){stop();faulted=false;engine=baseEngine;const difficulty=qs('[data-ag-difficulty]');difficulty.disabled=entry.difficultyModes?.length===1;difficulty.value=gameDifficulty;difficulty.title='';restoreQuickSession();root.dataset.playMode='quick';record();draw();}}});}catch(error){if(disposed)return;root.dataset.result='error';qs('[data-ag-curtain-icon]').innerHTML=icon('restart');qs('[data-ag-curtain-kicker]').textContent='THỬ KẾT NỐI LẠI';qs('[data-ag-curtain-title]').textContent='Chưa tải được game';qs('[data-ag-curtain-copy]').textContent=error.message;qs('[data-ag-retry]').hidden=false;}}
       const keyAction=key=>({ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',' ':'action',Enter:'action',z:'undo',Z:'undo'}[key]);
       listen(root,'click',e=>{if(e.target.closest('[data-ag-start]'))start();if(e.target.closest('[data-ag-restart]')){stop();start(true);}if(e.target.closest('[data-ag-pause]')){if(session?.paused)start();else pause();}if(e.target.closest('[data-ag-retry]'))void load();if(e.target.closest('[data-ag-undo]'))apply({type:'undo'});if(e.target.closest('[data-ag-reset-level]'))apply({type:'reset-level'});if(e.target.closest('[data-ag-flag]')){flagMode=!flagMode;qs('[data-ag-flag]').textContent='⚑ Cắm cờ: '+(flagMode?'bật':'tắt');qs('[data-ag-flag]').setAttribute('aria-pressed',String(flagMode));}if(e.target.closest('[data-ag-continue]')&&session){session.state=engine.step(session.state,{type:'continue'},0);session.paused=false;draw();schedule();}const cell=e.target.closest('[data-ag-cell]');if(cell)apply({type:'cell',index:Number(cell.dataset.agCell),alternate:flagMode});if(e.target.closest('[data-ag-fullscreen]')){const target=qs('.ag-stage-panel');const request=doc.fullscreenElement?doc.exitFullscreen?.():target.requestFullscreen?.();if(!request)qs('[data-ag-storage]').textContent='Trình duyệt chưa hỗ trợ toàn màn hình.';else request.catch(()=>{if(!disposed)qs('[data-ag-storage]').textContent='Không thể mở toàn màn hình. Bạn vẫn có thể chơi trong trang.';});}});
       listen(board,'contextmenu',e=>{const cell=e.target.closest('[data-ag-cell]');if(cell){e.preventDefault();apply({type:'cell',index:Number(cell.dataset.agCell),alternate:true});}});
@@ -332,7 +399,16 @@
       listen(board,'pointerdown',e=>{if(entry.id!=='merge'||root.dataset.boardZoom==='true'||!session?.started||session.paused||session.state.status!=='playing'||e.isPrimary===false||e.button!==0)return;boardSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};board.setPointerCapture?.(e.pointerId);});
       listen(board,'pointerup',e=>{if(!boardSwipe||boardSwipe.id!==e.pointerId)return;const dx=e.clientX-boardSwipe.x,dy=e.clientY-boardSwipe.y;boardSwipe=null;if(Math.max(Math.abs(dx),Math.abs(dy))>25)apply({type:Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up'});});
       const cancelBoardSwipe=e=>{if(boardSwipe?.id===e.pointerId)boardSwipe=null;};listen(board,'pointercancel',cancelBoardSwipe);listen(board,'lostpointercapture',cancelBoardSwipe);
-      listen(root,'change',e=>{if(e.target.matches('[data-ag-difficulty]')){pause();storeSession();data.difficulty=e.target.value;gameDifficulty=data.difficulty;if(persist())qs('[data-ag-storage]').textContent='Đã chọn độ khó cho ván mới. Ván đang giữ chưa thay đổi.';}});
+      listen(root,'change',e=>{
+        if(!e.target.matches('[data-ag-difficulty]'))return;
+        pause();storeSession();
+        data.difficulty=e.target.value;gameDifficulty=data.difficulty;
+        const nextRound=Boolean(session?.started);
+        if(engine&&!faulted&&!nextRound&&!campaign?.isActive()){
+          try{restoreQuickSession();record();draw();}catch{fail();return;}
+        }
+        if(persist())qs('[data-ag-storage]').textContent=nextRound?'Đã chọn độ khó cho ván mới. Ván đang giữ chưa thay đổi.':'Đã áp dụng mức khó đã chọn.';
+      });
       listen(doc,'visibilitychange',()=>{if(doc.hidden)pause();});listen(scope,'blur',pause);listen(scope,'pagehide',()=>pause(false));
       void load();
       options.onController?.({getState:()=>session?.state,getFrameCount:()=>frameCount,getViewInfo:()=>view3d?.getInfo(),pause,start});

@@ -10,6 +10,12 @@ test('Library search supports Vietnamese, categories, favorites and truthful emp
   assert.ok(api.filter('RẮN').some(g=>g.id==='snake'));assert.ok(api.filter('ghép số').some(g=>g.id==='merge'));
   assert.ok(api.filter('','Trí tuệ').every(g=>g.category==='Trí tuệ'));assert.deepEqual(api.filter('','all',true,['memory']).map(g=>g.id),['memory']);assert.deepEqual(api.filter('not-a-game'),[]);
 });
+test('Library search opens shared game IDs and scopes prefix matches to active filters',()=>{
+  assert.deepEqual(api.filter('#/all-game/party-river').map(game=>game.id),['party-river']);
+  assert.ok(api.filter('CỔNG, CÙNG PHA').some(game=>game.id==='arc-phase'));
+  const onlyRealtimeStrategy=game=>game.genre==='Chiến thuật thời gian thực';
+  assert.ok(api.filter('lan','all',false,[],onlyRealtimeStrategy).some(game=>game.id==='foundry-lanes'));
+});
 test('Local data normalizer rejects foreign IDs and bounds all imported statistics',()=>{
   const result=api.normalizeData({favorites:['snake','snake','unknown'],recents:['bogus','merge','merge'],bests:{snake:{score:-20,plays:Infinity,wins:'evil'},constructor:{score:42}},difficulty:'impossible',motion:false});
   assert.deepEqual(result.favorites,['snake']);assert.deepEqual(result.recents,['merge']);assert.equal(result.bests.snake.score,0);assert.equal(result.bests.snake.plays,1e9);assert.equal(result.bests.snake.wins,0);assert.equal(Object.getPrototypeOf(result.bests),null);assert.equal(result.difficulty,'normal');assert.equal(result.motion,false);
@@ -28,8 +34,8 @@ test('All Game is a separate Entertainment route, searchable registry and lifecy
   for(const id of ['all-game','play-center','eonwild-game','patin'])assert.ok(section.includes('"'+id+'"'));
   assert.match(router,/id: "all-game", label: "All Game"/);assert.match(router,/window\.HHAllGame\?\.mount/);assert.match(router,/window\.HHAllGame\?\.unmount/);
   assert.match(router,/gameId, currentUser: readCurrentAuthUser\(\)/);assert.match(router,/"all-game": "all game arcade/);
-  const loader=read('performance-loader.js');assert.match(loader,/"all-game": \{ styles: \["all-game\.css\?v=7"\], scripts: \["all-game-studio-core\.js\?v=3", [^\n]+"all-game\.js\?v=7"\]/);assert.match(loader,/value === "\/all-game" \|\| value.startsWith\("\/all-game\/"\)/);
-  for(const file of ['all-game.css','all-game.js','all-game-puzzles.js','all-game-arcade.js','all-game-adventure.js'])assert.match(read('sw.js'),new RegExp(file.replaceAll('.','\\.')+'\\?v='+(['all-game.css','all-game.js'].includes(file)?7:5)));
+  const loader=read('performance-loader.js');assert.match(loader,/"all-game": \{ styles: \["all-game\.css\?v=7"\], scripts: \["all-game-studio-core\.js\?v=3", [^\n]+"all-game\.js\?v=8"\]/);assert.match(loader,/value === "\/all-game" \|\| value.startsWith\("\/all-game\/"\)/);
+  for(const file of ['all-game.css','all-game.js','all-game-puzzles.js','all-game-arcade.js','all-game-adventure.js'])assert.match(read('sw.js'),new RegExp(file.replaceAll('.','\\.')+'\\?v='+(file==='all-game.css'?7:file==='all-game.js'?8:5)));
 });
 test('Host has one explicit frame owner and keyboard/mobile/visibility cleanup without global scroll locks',()=>{
   const source=read('all-game.js'),css=read('all-game.css');

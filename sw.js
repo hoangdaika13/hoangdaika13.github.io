@@ -1,4 +1,5 @@
-const CACHE = "hh-identity-portal-v1106";
+const CACHE = "hh-identity-portal-v1107";
+// Previous release: hh-identity-portal-v1106; ./performance-loader.js?v=759.
 // Previous release: hh-identity-portal-v1105; ./performance-loader.js?v=758.
 // Previous release: hh-identity-portal-v1104; ./script.js?v=308; ./performance-loader.js?v=757.
 // Previous release: hh-identity-portal-v1103.
@@ -320,7 +321,7 @@ const RUNTIME_ASSETS = [
   "./rubik-timing.mjs?v=1",
   "./rubik-media.mjs?v=3",
   "./all-game-scenes.js?v=6",
-  "./all-game.js?v=7",
+  "./all-game.js?v=8",
   "./all-game-arcade.js?v=5",
   "./all-game-puzzles.js?v=5",
   "./all-game-adventure.js?v=5",
@@ -1075,7 +1076,7 @@ const CORE = [
   "./config.js?v=10",
   "./platform-orchestrator.js?v=2",
   "./platform-module-bridge.js?v=2",
-  "./performance-loader.js?v=759",
+  "./performance-loader.js?v=760",
   "./auth-experience.js?v=10",
   "./auth-login-repair.css?v=4",
   "./auth-zoom-resilience.js?v=4",
